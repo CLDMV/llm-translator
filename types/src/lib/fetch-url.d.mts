@@ -23,9 +23,9 @@ export function lookup(host: string): Promise<{
 /**
  * Fetch a document.
  * @param {string} input - The URL.
- * @param {{allow: string[], maxBytes: number, timeout: number, maxRedirects: number, allowPrivate?: boolean, signal?: AbortSignal, types?: Map<string, string>}} options - Limits and rules (see the `documentUrls` setting); `types` replaces the content types that are accepted (content type to the media type it is stored as).
+ * @param {{allow: string[], maxBytes: number, timeout: number, maxRedirects: number, allowPrivate?: boolean, signal?: AbortSignal, types?: Map<string, string>, permit?: (url: URL) => boolean}} options - Limits and rules (see the `documentUrls` setting); `types` replaces the content types that are accepted (content type to the media type it is stored as) and `permit` is an extra check of every URL, each redirect hop included.
  * @param {{lookup?: (host: string) => Promise<{address: string, family: number}[]>, modules?: {http: any, https: any}}} [deps] - Host name lookup and protocol modules (replaceable for tests).
- * @returns {Promise<{bytes: Buffer, mediaType: string, url: string}>} The body, its media type (`application/pdf` or `text/plain`) and the final URL.
+ * @returns {Promise<{bytes: Buffer, mediaType: string, url: string}>} The body, its media type (`application/pdf` and `text/plain` unless `types` says otherwise) and the final URL.
  * @throws {FetchError} For anything that stops the fetch; never any other error.
  */
 export function fetchUrl(input: string, options: {
@@ -36,6 +36,7 @@ export function fetchUrl(input: string, options: {
     allowPrivate?: boolean;
     signal?: AbortSignal;
     types?: Map<string, string>;
+    permit?: (url: URL) => boolean;
 }, deps?: {
     lookup?: (host: string) => Promise<{
         address: string;
@@ -58,8 +59,10 @@ export class FetchError extends Error {
      * @param {string} kind - `scheme`, `allow`, `dns`, `address`, `network`, `redirects`, `downgrade`, `status`, `size`, `type`, `encoding` or `timeout`.
      * @param {string} message - What to tell the client.
      * @param {string} [detail] - What to log.
+     * @param {number} [status] - The HTTP status of a `status` failure.
      */
-    constructor(kind: string, message: string, detail?: string);
+    constructor(kind: string, message: string, detail?: string, status?: number);
     kind: string;
     detail: string;
+    status: number;
 }

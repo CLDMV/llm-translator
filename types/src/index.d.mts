@@ -25,6 +25,9 @@
  */
 export function createTranslator(config: TranslatorConfig): Promise<any>;
 export { TranslatorError } from "./lib/errors.mjs";
+export { webFetch } from "./lib/webfetch.mjs";
+export { codeExecution } from "./lib/codeexec.mjs";
+export { toolSearch } from "./lib/toolsearchtool.mjs";
 export default createTranslator;
 export type TranslatorConfig = {
     /**
@@ -101,3 +104,4 @@ export type TranslatorConfig = {
         import?: (url: string) => Promise<any>;
     };
 };
+export { webSearch, searxng } from "./lib/websearch.mjs";
