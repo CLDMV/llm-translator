@@ -213,6 +213,33 @@ function answer(text, type, id) {
 }
 
 /**
+ * A signal for one call: it aborts when `signal` does or after `ms` milliseconds, and never once `done` has run.
+ *
+ * This takes the place of `AbortSignal.any([signal, AbortSignal.timeout(ms)])`. With that, the signal handed to `fetch` can still abort after the
+ * call has finished (the timeout fires anyway, or the caller aborts later), and undici's listener on it must then have been removed. A listener
+ * added while slothlet patches `EventTarget` and removed after slothlet unpatched it is not found, stays on the signal, and on Node 26 throws
+ * `Invalid unregisterToken` out of an abort event, which ends the process. Here the timer is cleared and the link to `signal` is cut through a
+ * signal of its own (removal that does not depend on finding the listener), so a finished call's signal never aborts.
+ * @param {AbortSignal | undefined} signal - The caller's signal.
+ * @param {number} ms - The time limit.
+ * @returns {{signal: AbortSignal, done: () => void}} The signal to pass on, and what to run when the call is over.
+ */
+function bounded(signal, ms) {
+	const controller = new AbortController();
+	const detach = new AbortController();
+	const timer = setTimeout(() => controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError")), ms);
+	if (signal?.aborted) controller.abort(signal.reason);
+	else signal?.addEventListener("abort", () => controller.abort(signal.reason), { once: true, signal: detach.signal });
+	return {
+		signal: controller.signal,
+		done() {
+			clearTimeout(timer);
+			detach.abort();
+		}
+	};
+}
+
+/**
  * Connect to an MCP server. Nothing is sent until `initialize` is called.
  * @param {object} spec - The server as the request names it.
  * @param {string} spec.url - `server_url`.
@@ -246,20 +273,24 @@ export function connect({ url, headers = {}, authorization }, setting, signal) {
 	 */
 	const post = async (message) => {
 		await reachable(where, setting);
-		const limit = AbortSignal.timeout(setting.timeout);
-		const response = await setting.fetch(where.url, {
-			method: "POST",
-			redirect: "error",
-			headers: { ...base, ...(session ? { "mcp-session-id": session } : {}), ...(version ? { "mcp-protocol-version": version } : {}) },
-			body: JSON.stringify(message),
-			signal: signal ? AbortSignal.any([signal, limit]) : limit
-		});
-		if (!response.ok) throw new Error(`the server answered HTTP ${response.status}`);
-		if (message.id === undefined) {
-			await response.body?.cancel();
-			return { body: null, response };
+		const call = bounded(signal, setting.timeout);
+		try {
+			const response = await setting.fetch(where.url, {
+				method: "POST",
+				redirect: "error",
+				headers: { ...base, ...(session ? { "mcp-session-id": session } : {}), ...(version ? { "mcp-protocol-version": version } : {}) },
+				body: JSON.stringify(message),
+				signal: call.signal
+			});
+			if (!response.ok) throw new Error(`the server answered HTTP ${response.status}`);
+			if (message.id === undefined) {
+				await response.body?.cancel();
+				return { body: null, response };
+			}
+			return { body: answer(await read(response, setting.maxResponse), response.headers.get("content-type") ?? "", message.id), response };
+		} finally {
+			call.done();
 		}
-		return { body: answer(await read(response, setting.maxResponse), response.headers.get("content-type") ?? "", message.id), response };
 	};
 	/**
 	 * Call a JSON-RPC method.
@@ -305,16 +336,19 @@ export function connect({ url, headers = {}, authorization }, setting, signal) {
 		},
 		async close() {
 			if (session === undefined) return;
+			const call = bounded(undefined, setting.timeout);
 			try {
 				const response = await setting.fetch(where.url, {
 					method: "DELETE",
 					redirect: "error",
 					headers: { ...base, "mcp-session-id": session, ...(version ? { "mcp-protocol-version": version } : {}) },
-					signal: AbortSignal.timeout(setting.timeout)
+					signal: call.signal
 				});
 				await response.body?.cancel();
 			} catch {
 				// A server that does not end sessions, or is gone, has nothing to be told.
+			} finally {
+				call.done();
 			}
 		}
 	};

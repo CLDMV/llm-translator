@@ -16,6 +16,8 @@
 /**
  * @fileoverview The MCP client (`lib/mcp.mjs`): the settings, the host allowlist and address checks, and the JSON-RPC calls against an in-process mock server.
  */
+import http from "node:http";
+import { disableEventTargetPatching, enableEventTargetPatching } from "@cldmv/slothlet/helpers/eventtarget-context";
 import { afterEach, describe, expect, it } from "vitest";
 import { allowed, connect, isInternal, normalize } from "../../src/lib/mcp.mjs";
 import { mockMcp } from "../helpers/mock-mcp.mjs";
@@ -293,9 +295,71 @@ describe("odd replies", () => {
 		await client.close();
 		expect(seen.map((init) => init.method)).toEqual(["POST", "DELETE"]);
 		expect(seen[1].headers["mcp-protocol-version"]).toBeUndefined();
-		expect(seen[0].signal.aborted).toBe(false);
+		// A call that is over keeps a quiet signal: a later abort reaches nothing.
 		controller.abort();
+		expect(seen[0].signal.aborted).toBe(false);
+		expect(seen[1].signal.aborted).toBe(false);
+	});
+
+	const hanging = (seen) => async (url, init) => {
+		seen?.push(init);
+		return new Promise((resolve, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true }));
+	};
+
+	it("aborts a call in flight when the caller's signal aborts", async () => {
+		const controller = new AbortController();
+		const client = connect({ url: "http://127.0.0.1:9/" }, normalize({ hosts: ["127.0.0.1"], fetch: hanging() }), controller.signal);
+		const pending = client.initialize();
+		setTimeout(() => controller.abort(new Error("caller left")), 10);
+		await expect(pending).rejects.toThrow(/caller left/);
+	});
+
+	it("starts a call already aborted when the caller's signal is", async () => {
+		const seen = [];
+		const client = connect(
+			{ url: "http://127.0.0.1:9/" },
+			normalize({ hosts: ["127.0.0.1"], fetch: async (url, init) => (seen.push(init), Promise.reject(init.signal.reason)) }),
+			AbortSignal.abort(new Error("gone already"))
+		);
+		await expect(client.initialize()).rejects.toThrow(/gone already/);
 		expect(seen[0].signal.aborted).toBe(true);
+	});
+
+	it("leaves nothing to fire after a call, even when slothlet unpatched EventTarget while it ran", async () => {
+		// Node 26's undici throws out of an abort event for a listener that slothlet's unpatching left behind; the process would die here.
+		let release;
+		const server = http.createServer((req, res) => {
+			req.resume();
+			release = () => res.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }));
+		});
+		await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const errors = [];
+		const onError = (error) => errors.push(error);
+		process.on("uncaughtException", onError);
+		try {
+			enableEventTargetPatching();
+			const client = connect(
+				{ url: `http://127.0.0.1:${server.address().port}/` },
+				normalize({ hosts: ["127.0.0.1"], timeout: 200 }),
+				new AbortController().signal
+			);
+			const pending = client.list();
+			while (!release) await new Promise((resolve) => setTimeout(resolve, 5));
+			disableEventTargetPatching();
+			release();
+			await expect(pending).resolves.toEqual([]);
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			expect(errors).toEqual([]);
+		} finally {
+			disableEventTargetPatching();
+			process.off("uncaughtException", onError);
+			await new Promise((resolve) => server.close(resolve));
+		}
+	});
+
+	it("gives up on a call that runs past the time limit", async () => {
+		const client = connect({ url: "http://127.0.0.1:9/" }, normalize({ hosts: ["127.0.0.1"], timeout: 5, fetch: hanging() }));
+		await expect(client.initialize()).rejects.toMatchObject({ name: "TimeoutError" });
 	});
 });
 
