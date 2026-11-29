@@ -431,11 +431,16 @@ describe("compact edge cases", () => {
 	});
 
 	it("stops the upstream call when the client leaves", async () => {
-		let seen = false;
+		// The upstream holds its answer until the translator drops the call, so the test waits on the abort itself rather than on a timer.
+		let reached;
+		const arrived = new Promise((resolve) => (reached = resolve));
+		let dropped;
+		const left = new Promise((resolve) => (dropped = resolve));
 		const { upstream, url } = await start(async (req, body, res) => {
-			seen = true;
-			await new Promise((resolve) => setTimeout(resolve, 400));
-			json(res, 200, completion("late"));
+			res.on("close", () => dropped(!res.writableFinished));
+			reached();
+			const timer = setTimeout(() => json(res, 200, completion("late")), 5000);
+			res.on("close", () => clearTimeout(timer));
 		});
 		try {
 			const controller = new AbortController();
@@ -445,10 +450,10 @@ describe("compact edge cases", () => {
 				body: JSON.stringify({ model: "qwen3-coder", input: "x" }),
 				signal: controller.signal
 			});
-			await new Promise((resolve) => setTimeout(resolve, 100));
+			await arrived;
 			controller.abort();
 			await expect(sent).rejects.toThrow();
-			expect(seen).toBe(true);
+			expect(await left).toBe(true);
 		} finally {
 			await upstream.close();
 		}
