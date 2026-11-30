@@ -1,4 +1,19 @@
 /**
+ *
+ *	@Project: @cldmv/llm-translator
+ *	@Filename: tests/convert/responses-to-chat-request.test.vitest.mjs
+ *	@Date: 2026-11-19T16:20:15+00:00 (1795105215)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-11-29T22:53:04-08:00 (1796021584)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
+ */
+
+/**
  * @fileoverview Responses request to Chat Completions request: input items, tools, text format, reasoning and the refusals of the stateless core.
  */
 import { describe, expect, it } from "vitest";

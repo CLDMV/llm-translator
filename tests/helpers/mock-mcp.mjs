@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /tests/helpers/mock-mcp.mjs
- *	@Date: 2026-11-28T12:00:00-08:00 (1795896000)
+ *	@Filename: tests/helpers/mock-mcp.mjs
+ *	@Date: 2026-11-28T03:17:59-08:00 (1795864679)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-28T12:00:00-08:00 (1795896000)
+ *	@Last modified time: 2026-11-29T22:53:09-08:00 (1796021589)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *

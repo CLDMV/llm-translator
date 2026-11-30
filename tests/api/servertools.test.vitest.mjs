@@ -1,4 +1,19 @@
 /**
+ *
+ *	@Project: @cldmv/llm-translator
+ *	@Filename: tests/api/servertools.test.vitest.mjs
+ *	@Date: 2026-11-25T19:21:42+00:00 (1795634502)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-11-29T22:53:03-08:00 (1796021583)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
+ */
+
+/**
  * @fileoverview Anthropic server tools run by the translator: the executor interface, the round loop (non-streaming and streaming), the
  * limits, errors, history replay and the cases that must stay untouched.
  */

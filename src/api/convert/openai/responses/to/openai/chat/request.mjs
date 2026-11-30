@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /src/api/convert/openai/responses/to/openai/chat/request.mjs
+ *	@Filename: src/api/convert/openai/responses/to/openai/chat/request.mjs
  *	@Date: 2026-11-17T12:00:00-08:00 (1794945600)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-17T12:00:00-08:00 (1794945600)
+ *	@Last modified time: 2026-11-29T22:52:44-08:00 (1796021564)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
