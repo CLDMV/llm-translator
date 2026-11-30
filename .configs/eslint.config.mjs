@@ -83,6 +83,18 @@ export default defineConfig([
 				test: true,
 				vi: true
 			}
+		},
+		rules: {
+			// vitest 5.1's toMatchObject (and the subset matchers built on it) accepts a RegExp property value as matching
+			// anything, so `{ message: /x/ }` asserts nothing. Use expect.stringMatching(/x/) or a separate toMatch().
+			"no-restricted-syntax": [
+				"error",
+				{
+					selector:
+						"CallExpression[callee.property.name=/^(toMatchObject|objectContaining|toHaveBeenCalledWith|toHaveBeenLastCalledWith|toHaveBeenNthCalledWith)$/] Property[value.regex]",
+					message: "A RegExp property value in a subset matcher matches anything. Use expect.stringMatching(/…/) instead."
+				}
+			]
 		}
 	},
 	{ files: ["**/*.json"], plugins: { json }, language: "json/json", extends: ["json/recommended"] },
