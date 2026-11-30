@@ -1,17 +1,18 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /tests/api/protocol.test.vitest.mjs
+ *	@Filename: tests/api/protocol.test.vitest.mjs
  *	@Date: 2026-11-18T09:00:00-08:00 (1795021200)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-18T09:00:00-08:00 (1795021200)
+ *	@Last modified time: 2026-11-29T22:53:02-08:00 (1796021582)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
  */
+
 /**
  * @fileoverview `api: "auto"` for the Responses API: a driver that declares it is asked on `/v1/responses` first, a 404, 405 or 501 drops
 /**

@@ -1,3 +1,5 @@
 {
-	"extends": "@cldmv/configs/fix-headers.json"
+	"$comment": "Interim: types/ is committed tsc output, and tsc rewrites its headers on every build. Drop this exclude when types/ moves to the separate @cldmv/llm-translator-types package.",
+	"extends": "@cldmv/configs/fix-headers.json",
+	"excludeFolders": ["types"]
 }

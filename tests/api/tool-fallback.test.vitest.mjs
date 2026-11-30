@@ -1,17 +1,18 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /tests/api/tool-fallback.test.vitest.mjs
+ *	@Filename: tests/api/tool-fallback.test.vitest.mjs
  *	@Date: 2026-10-26T06:00:20-07:00 (1793019620)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-10-26T15:38:55-07:00 (1793054335)
+ *	@Last modified time: 2026-11-29T22:53:03-08:00 (1796021583)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
  */
+
 import { afterEach, describe, expect, it } from "vitest";
 import { closeAll, collect, make } from "../helpers/translator.mjs";
 import { completion, fakeVllm, json, sse, textChunks } from "../helpers/fake-server.mjs";

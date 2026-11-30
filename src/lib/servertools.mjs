@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /src/lib/servertools.mjs
+ *	@Filename: src/lib/servertools.mjs
  *	@Date: 2026-11-24T21:49:32-08:00 (1795585772)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-25T00:38:11-08:00 (1795595891)
+ *	@Last modified time: 2026-11-29T22:52:59-08:00 (1796021579)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *

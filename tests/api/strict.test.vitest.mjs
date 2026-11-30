@@ -1,17 +1,18 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /tests/api/strict.test.vitest.mjs
+ *	@Filename: tests/api/strict.test.vitest.mjs
  *	@Date: 2026-11-06T09:30:00-08:00 (1793986200)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-06T09:30:00-08:00 (1793986200)
+ *	@Last modified time: 2026-11-29T22:53:03-08:00 (1796021583)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
  */
+
 import { afterEach, describe, expect, it } from "vitest";
 import { closeAll, make } from "../helpers/translator.mjs";
 import { problems, relax, strictTools } from "../../src/lib/strict.mjs";
