@@ -6,14 +6,22 @@
 export function kind(type: string): string;
 /**
  * Validate the `serverTools` option of the config or of a `send` call.
- * @param {any} value - `undefined`, an array of executors, or `{ executors, maxRounds }`.
- * @returns {{executors: any[], maxRounds: number | undefined}} Normalized option.
+ * @param {any} value - `undefined`, an array of executors, or `{ executors, maxRounds, mcp }`.
+ * @returns {{executors: any[], maxRounds: number | undefined, mcp: any}} Normalized option (`mcp` is the allowlist for the Responses `mcp` tool, see `lib/mcp.mjs`, or undefined).
  * @throws {TranslatorError} `INVALID_CONFIG` for an executor with no usable `type`, `schema` or `run`, or a `maxRounds` that is not a positive whole number.
  */
 export function normalize(value: any): {
     executors: any[];
     maxRounds: number | undefined;
+    mcp: any;
 };
+/**
+ * The executor for a tool type.
+ * @param {any[]} executors - Executors, earlier ones win.
+ * @param {string} type - Tool type.
+ * @returns {any} The executor, or undefined.
+ */
+export function find(executors: any[], type: string): any;
 /**
  * Whether a request body has server tools the runner takes over and the routed upstream is a converted one, and if so the plan to run it.
  * A passthrough to an Anthropic-protocol upstream is never touched: that server runs its own server tools.
@@ -34,12 +42,33 @@ export function wants(c: any, body: any, options: any): {
     loaded: Set<string> | null;
 } | null;
 /**
+ * The text of a result for the upstream model: the executor's `read` for a successful result, the JSON of the content otherwise.
+ * @param {any} executor - Executor of the tool, or undefined when unknown.
+ * @param {any} content - The result block's `content`.
+ * @param {number} [offset] - Citable items that came before this result in the request.
+ * @returns {string} Text.
+ */
+export function render(executor: any, content: any, offset?: number): string;
+/**
+ * The items of a result that can be cited: the entries of a successful result's content array, for an executor that has `cite`.
+ * @param {any} executor - Executor of the tool, or undefined when unknown.
+ * @param {any} content - The result block's `content`.
+ * @returns {any[]} The items, or none.
+ */
+export function citable(executor: any, content: any): any[];
+/**
  * The citations of the results in a request's history, in order: the sources that `[[cite:N]]` markers may name before this turn's searches.
  * @param {any[]} messages - Client messages.
  * @param {any} plan - Plan from {@link wants}.
  * @returns {any[]} Citations; source N is entry N - 1.
  */
 export function sources(messages: any[], plan: any): any[];
+/**
+ * Whether a result block's content is an error object (`<...>_error` with an `error_code`).
+ * @param {any} content - The result block's `content`.
+ * @returns {boolean} True for an error result.
+ */
+export function failed(content: any): boolean;
 /**
  * Convert the server tool blocks of a request's history into a function call and its result, as the upstream understands them. An assistant
  * message `[text, server_tool_use, <x>_tool_result, text]` becomes `assistant [text, tool_use]`, `user [tool_result]`, `assistant [text]`
@@ -125,7 +154,7 @@ export function run({ body, plan, options, send: direct, warn, c }: {
  * @property {(content: any, offset?: number) => string} [read] The text the upstream model reads for a successful result (default: the content as JSON); `offset` is the number of citable items before it in the request.
  * @property {(item: any) => any} [cite] The citation of one item of a result's `content` array; makes the executor's results citable with `[[cite:N]]` markers.
  */
-/** @typedef {ServerToolExecutor[] | {executors?: ServerToolExecutor[], maxRounds?: number}} ServerTools */
+/** @typedef {ServerToolExecutor[] | {executors?: ServerToolExecutor[], maxRounds?: number, mcp?: {hosts: string[], timeout?: number, maxResponse?: number, fetch?: Function, lookup?: Function}}} ServerTools */
 /** The default number of upstream calls one request may make. */
 export const ROUNDS: 10;
 export type ServerToolExecutor = {
@@ -200,4 +229,11 @@ export type ServerToolExecutor = {
 export type ServerTools = ServerToolExecutor[] | {
     executors?: ServerToolExecutor[];
     maxRounds?: number;
+    mcp?: {
+        hosts: string[];
+        timeout?: number;
+        maxResponse?: number;
+        fetch?: Function;
+        lookup?: Function;
+    };
 };
