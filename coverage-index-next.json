@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"commit": "300047179fcccdf49a7ab825ac894375ecac23bf",
+	"commit": "e6d4cca9839a28c66b66c613431fad09cc20c3f9",
 	"files": {
 		"src/api/batches/cancel.mjs": {
 			"cancel": [
@@ -30957,7 +30957,6 @@
 			],
 			"(anonymous_4)": [
 				"tests/api/send.test.vitest.mjs",
-				"tests/driver/vertex-gemini.test.vitest.mjs",
 				"tests/driver/vertex.test.vitest.mjs",
 				"tests/lib/transport.test.vitest.mjs",
 				"tests/server/responses-state.test.vitest.mjs",
