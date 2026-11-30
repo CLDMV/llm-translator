@@ -21,6 +21,41 @@ import markdown from "@eslint/markdown";
 import css from "@eslint/css";
 import { defineConfig } from "eslint/config";
 
+// vitest 5.1's toMatchObject accepts a RegExp in the expected value as matching anything: as a property value
+// ({ message: /x/ }), as an array element ([/x/]) or as the whole expected value, whether it is a literal or built with
+// new RegExp() / RegExp(). Such an assertion checks nothing. Asymmetric matchers (expect.stringMatching,
+// expect.objectContaining, expect.arrayContaining) compare correctly, so the walk stops at any call.
+function isRegExp(node) {
+	if (node.type === "Literal") return Boolean(node.regex);
+	if (node.type === "NewExpression" || node.type === "CallExpression")
+		return node.callee.type === "Identifier" && node.callee.name === "RegExp";
+	return false;
+}
+
+const noRegexInToMatchObject = {
+	meta: {
+		type: "problem",
+		docs: { description: "Disallow a RegExp inside a toMatchObject expected value, which matches anything" },
+		messages: { vacuous: "toMatchObject treats a RegExp here as matching anything. Use expect.stringMatching(/…/) instead." },
+		schema: []
+	},
+	create(context) {
+		const visit = (node) => {
+			if (!node) return;
+			if (isRegExp(node)) return context.report({ node, messageId: "vacuous" });
+			if (node.type === "ObjectExpression")
+				for (const prop of node.properties) visit(prop.type === "Property" ? prop.value : prop.argument);
+			else if (node.type === "ArrayExpression")
+				for (const element of node.elements) visit(element?.type === "SpreadElement" ? element.argument : element);
+		};
+		return {
+			CallExpression(node) {
+				if (node.callee.type === "MemberExpression" && node.callee.property.name === "toMatchObject") node.arguments.forEach(visit);
+			}
+		};
+	}
+};
+
 export default defineConfig([
 	{
 		ignores: [
@@ -84,18 +119,8 @@ export default defineConfig([
 				vi: true
 			}
 		},
-		rules: {
-			// vitest 5.1's toMatchObject (and the subset matchers built on it) accepts a RegExp property value as matching
-			// anything, so `{ message: /x/ }` asserts nothing. Use expect.stringMatching(/x/) or a separate toMatch().
-			"no-restricted-syntax": [
-				"error",
-				{
-					selector:
-						"CallExpression[callee.property.name=/^(toMatchObject|objectContaining|toHaveBeenCalledWith|toHaveBeenLastCalledWith|toHaveBeenNthCalledWith)$/] Property[value.regex]",
-					message: "A RegExp property value in a subset matcher matches anything. Use expect.stringMatching(/…/) instead."
-				}
-			]
-		}
+		plugins: { local: { rules: { "no-regex-in-to-match-object": noRegexInToMatchObject } } },
+		rules: { "local/no-regex-in-to-match-object": "error" }
 	},
 	{ files: ["**/*.json"], plugins: { json }, language: "json/json", extends: ["json/recommended"] },
 	{ files: ["**/*.jsonc"], plugins: { json }, language: "json/jsonc", extends: ["json/recommended"] },
