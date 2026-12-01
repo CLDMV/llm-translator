@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"commit": "e6d4cca9839a28c66b66c613431fad09cc20c3f9",
+	"commit": "91f5c10fe799b3d545bc633422bbda2c1ebbfcf1",
 	"files": {
 		"src/api/batches/cancel.mjs": {
 			"cancel": [
@@ -9355,8 +9355,7 @@
 				"tests/api/pool.test.vitest.mjs",
 				"tests/api/send.test.vitest.mjs",
 				"tests/api/usage.test.vitest.mjs",
-				"tests/server/responses-state.test.vitest.mjs",
-				"tests/server/responses.test.vitest.mjs"
+				"tests/server/responses-state.test.vitest.mjs"
 			],
 			"(anonymous_20)": [
 				"tests/api/batches.test.vitest.mjs",
@@ -13994,8 +13993,7 @@
 				"tests/api/hostedtools.test.vitest.mjs"
 			],
 			"(anonymous_10)": [
-				"tests/api/codeexec.test.vitest.mjs",
-				"tests/api/hostedtools.test.vitest.mjs"
+				"tests/api/codeexec.test.vitest.mjs"
 			],
 			"edit": [
 				"tests/api/codeexec.test.vitest.mjs"
@@ -24297,7 +24295,6 @@
 				"tests/server/metrics.test.vitest.mjs",
 				"tests/server/responses-state.test.vitest.mjs",
 				"tests/server/responses-tools.test.vitest.mjs",
-				"tests/server/responses.test.vitest.mjs",
 				"tests/server/server.test.vitest.mjs"
 			],
 			"succeeded": [
@@ -27684,6 +27681,7 @@
 				"tests/api/events.test.vitest.mjs",
 				"tests/api/hardening.test.vitest.mjs",
 				"tests/bin/cli.test.vitest.mjs",
+				"tests/server/responses.test.vitest.mjs",
 				"tests/server/server.test.vitest.mjs"
 			],
 			"(anonymous_52)": [
@@ -27715,6 +27713,7 @@
 				"tests/server/authorize.test.vitest.mjs"
 			],
 			"(anonymous_55)": [
+				"tests/server/responses.test.vitest.mjs",
 				"tests/server/server.test.vitest.mjs"
 			],
 			"(anonymous_56)": [
