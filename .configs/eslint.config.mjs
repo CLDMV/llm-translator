@@ -19,6 +19,7 @@ import json from "@eslint/json";
 import jsonvPlugin from "@cldmv/eslint-plugin-jsonv";
 import markdown from "@eslint/markdown";
 import css from "@eslint/css";
+import cldmv from "@cldmv/configs/eslint-plugin.mjs";
 import { defineConfig } from "eslint/config";
 
 export default defineConfig([
@@ -99,5 +100,6 @@ export default defineConfig([
 			"markdown/no-missing-label-refs": "off"
 		}
 	},
-	{ files: ["**/*.css"], plugins: { css }, language: "css/css", extends: ["css/recommended"] }
+	{ files: ["**/*.css"], plugins: { css }, language: "css/css", extends: ["css/recommended"] },
+	cldmv.configs.recommended
 ]);
