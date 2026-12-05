@@ -17,7 +17,7 @@ Use it as a library when you want the conversion without any I/O (`request`, `re
 
 ## ✨ What's New
 
-### Latest: v0.20.0 (November 2026)
+### Latest: v0.20.0 (December 2026)
 
 - **OpenAI Responses hosted tools**: a Responses client's `web_search`, `code_interpreter`, `tool_search`, `shell`, `apply_patch`, `mcp` and `computer_use_preview` tools now work through the translator. They run on the v0.19.0 server tool executors, come back to the client as items it runs itself, or pass straight to an upstream on the Responses API with `hostedTools: "native"`. The `mcp` tool stays off until `serverTools.mcp.hosts` lists the hosts it may call.
 - **Compaction**: `POST /v1/responses/compact` and `context_management` summarize a conversation through the upstream and return a `compaction` item.
