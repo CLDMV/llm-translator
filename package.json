@@ -125,7 +125,7 @@
 	"devDependencies": {
 		"@cldmv/configs": "^1.6.0",
 		"@cldmv/eslint-plugin-jsonv": "^2.0.0",
-		"@cldmv/fix-headers": "^2.6.2",
+		"@cldmv/fix-headers": "^2.6.3",
 		"@cldmv/jsonv": "^1.2.4",
 		"@cldmv/prettier-plugin-jsonv": "^1.2.4",
 		"@cldmv/slothlet-types": "^3.22.1",
