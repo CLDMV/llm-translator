@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /tsup.config.mjs
+ *	@Filename: tsup.config.mjs
  *	@Date: 2026-10-24T20:20:08-07:00 (1792898408)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-01T16:24:50-08:00 (1793579090)
+ *	@Last modified time: 2026-11-29T22:53:13-08:00 (1796021593)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *

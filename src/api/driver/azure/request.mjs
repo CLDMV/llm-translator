@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /src/api/driver/azure/request.mjs
+ *	@Filename: src/api/driver/azure/request.mjs
  *	@Date: 2026-11-13T09:00:00-08:00 (1794589200)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-13T09:00:00-08:00 (1794589200)
+ *	@Last modified time: 2026-11-29T22:52:45-08:00 (1796021565)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *

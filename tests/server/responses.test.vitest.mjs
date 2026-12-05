@@ -1,4 +1,19 @@
 /**
+ *
+ *	@Project: @cldmv/llm-translator
+ *	@Filename: tests/server/responses.test.vitest.mjs
+ *	@Date: 2026-11-19T16:20:15+00:00 (1795105215)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-11-29T22:53:13-08:00 (1796021593)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
+ */
+
+/**
  * @fileoverview The Responses API front (`POST /v1/responses`, `POST /v1/responses/input_tokens`) against vLLM-like, Anthropic and Ollama upstreams.
  */
 import { afterEach, describe, expect, it } from "vitest";
@@ -339,7 +354,7 @@ describe("responses front, vLLM-like upstream", () => {
 			const server = await api.server.start({ port: 0 });
 			const cases = [
 				[{ ...hello, tools: [{ type: "web_search" }] }, "unsupported_tool", "tools[0]"],
-				[{ ...hello, input: [{ type: "web_search_call", id: "ws_1" }] }, "unsupported_content", "input[0]"],
+				[{ ...hello, input: [{ type: "file_search_call", id: "fs_1" }] }, "unsupported_content", "input[0]"],
 				[{ model: "qwen3-coder" }, "invalid_request", "input"]
 			];
 			for (const [body, code, param] of cases) {

@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /.configs/eslint.config.mjs
+ *	@Filename: .configs/eslint.config.mjs
  *	@Date: 2026-10-24T20:19:53-07:00 (1792898393)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-10-24T20:22:36-07:00 (1792898556)
+ *	@Last modified time: 2026-11-29T22:52:36-08:00 (1796021556)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -19,6 +19,7 @@ import json from "@eslint/json";
 import jsonvPlugin from "@cldmv/eslint-plugin-jsonv";
 import markdown from "@eslint/markdown";
 import css from "@eslint/css";
+import cldmv from "@cldmv/configs/eslint-plugin.mjs";
 import { defineConfig } from "eslint/config";
 
 export default defineConfig([
@@ -99,5 +100,6 @@ export default defineConfig([
 			"markdown/no-missing-label-refs": "off"
 		}
 	},
-	{ files: ["**/*.css"], plugins: { css }, language: "css/css", extends: ["css/recommended"] }
+	{ files: ["**/*.css"], plugins: { css }, language: "css/css", extends: ["css/recommended"] },
+	cldmv.configs.recommended
 ]);

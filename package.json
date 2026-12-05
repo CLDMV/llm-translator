@@ -1,6 +1,6 @@
 {
 	"name": "@cldmv/llm-translator",
-	"version": "0.19.0",
+	"version": "0.20.0",
 	"description": "Bidirectional Anthropic Messages ⇄ OpenAI Chat Completions translator with backend auto-detection (vLLM and other OpenAI-compatible servers), built on slothlet, with an optional standalone server for running Claude Code against local models.",
 	"type": "module",
 	"license": "Apache-2.0",
@@ -123,19 +123,19 @@
 		"unpdf": "^2.1.0"
 	},
 	"devDependencies": {
-		"@cldmv/configs": "^1.4.0",
-		"@cldmv/eslint-plugin-jsonv": "^1.0.17",
-		"@cldmv/fix-headers": "^2.2.2",
-		"@cldmv/jsonv": "^1.1.5",
-		"@cldmv/prettier-plugin-jsonv": "^1.1.4",
+		"@cldmv/configs": "^1.6.0",
+		"@cldmv/eslint-plugin-jsonv": "^2.0.0",
+		"@cldmv/fix-headers": "^2.6.3",
+		"@cldmv/jsonv": "^1.2.4",
+		"@cldmv/prettier-plugin-jsonv": "^1.2.4",
 		"@cldmv/slothlet-types": "^3.22.1",
-		"@cldmv/vitest-runner": "^1.5.4",
+		"@cldmv/vitest-runner": "^1.11.6",
 		"@eslint/css": "^2.0.1",
 		"@eslint/js": "^10.0.1",
 		"@eslint/json": "^2.1.1",
 		"@eslint/markdown": "^8.0.3",
 		"@types/node": "^26.6.5",
-		"@vitest/coverage-v8": "^5.0.5",
+		"@vitest/coverage-v8": "^5.1.2",
 		"eslint": "^10.13.0",
 		"fastify": "^5.12.7",
 		"globals": "^17.13.0",
@@ -144,7 +144,7 @@
 		"prettier": "^3.9.10",
 		"tsup": "^9.0.0",
 		"typescript": "^6.0.3",
-		"vitest": "^5.0.5",
+		"vitest": "^5.1.2",
 		"wasm-media-encoders": "^0.7.0"
 	},
 	"overrides": {

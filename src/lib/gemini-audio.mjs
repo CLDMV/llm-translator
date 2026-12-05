@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /src/lib/gemini-audio.mjs
+ *	@Filename: src/lib/gemini-audio.mjs
  *	@Date: 2026-11-22T10:00:00-08:00 (1795370400)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-22T10:00:00-08:00 (1795370400)
+ *	@Last modified time: 2026-11-29T22:52:57-08:00 (1796021577)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *

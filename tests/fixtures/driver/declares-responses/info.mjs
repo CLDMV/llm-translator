@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /tests/fixtures/driver/declares-responses/info.mjs
+ *	@Filename: tests/fixtures/driver/declares-responses/info.mjs
  *	@Date: 2026-11-17T12:00:00-08:00 (1794945600)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-17T12:00:00-08:00 (1794945600)
+ *	@Last modified time: 2026-11-29T22:53:07-08:00 (1796021587)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *

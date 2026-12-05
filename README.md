@@ -17,17 +17,18 @@ Use it as a library when you want the conversion without any I/O (`request`, `re
 
 ## ✨ What's New
 
-### Latest: v0.19.0 (November 2026)
+### Latest: v0.20.0 (December 2026)
 
-- **Anthropic server tools on every upstream**: `web_search`, `web_fetch`, `code_execution` and `tool_search` now run in the translator through pluggable executors, so a model behind any converted upstream can use them. The client gets Anthropic's own `server_tool_use` and result blocks. The library ships a SearXNG search adapter, a safeguarded web fetcher, a sandbox adapter interface for code execution, and regex and BM25 tool search with deferred loading. Web search answers carry `web_search_result_location` citations. Nothing is on by default.
-- [View full v0.19.0 Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.19.0.md)
+- **OpenAI Responses hosted tools**: a Responses client's `web_search`, `code_interpreter`, `tool_search`, `shell`, `apply_patch`, `mcp` and `computer_use_preview` tools now work through the translator. They run on the v0.19.0 server tool executors, come back to the client as items it runs itself, or pass straight to an upstream on the Responses API with `hostedTools: "native"`. The `mcp` tool stays off until `serverTools.mcp.hosts` lists the hosts it may call.
+- **Compaction**: `POST /v1/responses/compact` and `context_management` summarize a conversation through the upstream and return a `compaction` item.
+- [View full v0.20.0 Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.20.0.md)
 
 ### Recent Releases
 
+- **v0.19.0** (November 2026) — Anthropic server tools (`web_search`, `web_fetch`, `code_execution`, `tool_search`) on every upstream through pluggable executors ([Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.19.0.md))
 - **v0.18.0** (November 2026) — the OpenAI Batch API, Anthropic Message Batches and the stateful Responses API ([Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.18.0.md))
 - **v0.17.0** (November 2026) — the Files API on both fronts, Anthropic client tools on every upstream, and the Bedrock gaps closed ([Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.17.0.md))
 - **v0.16.0** (November 2026) — citations across protocols, Gemini models on Vertex AI, and the last Gemini and Cohere native gaps closed ([Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.16.0.md))
-- **v0.15.0** (November 2026) — the Gemini `generateContent` and Cohere v2 chat native protocols, from either front ([Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.15.0.md))
 
 📚 **For complete version history and detailed release notes, see the [docs/changelog/](https://github.com/CLDMV/llm-translator/tree/master/docs/changelog/) folder.**
 

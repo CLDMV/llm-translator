@@ -102,6 +102,8 @@ export function resolve(body: any, { front, store, strict }: {
     } | null;
     strict: boolean;
 }): Promise<any>;
+/** The purpose of a file a server tool created (code execution output): the only files the Anthropic front lets a client download. */
+export const TOOL_PURPOSE: "code_execution_output";
 /** The `anthropic-beta` value that selects the beta shapes of the Files API (cursor pagination, no `expires_at`). */
 export const BETA: "files-api-2025-04-14";
 /** The purposes OpenAI accepts on upload. */

@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /tests/cjs/entry.test.cjs
+ *	@Filename: tests/cjs/entry.test.cjs
  *	@Date: 2026-10-24T20:25:14-07:00 (1792898714)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-07T20:56:53-08:00 (1794113813)
+ *	@Last modified time: 2026-11-29T22:53:03-08:00 (1796021583)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -74,7 +74,8 @@ test("CJS shim re-exports the ESM entry", async () => {
 		"webSearch"
 	]);
 	assert.deepEqual(names, Object.keys(esm).sort());
-	assert.equal(cjs.createTranslator, esm.createTranslator);
+	assert.equal(typeof cjs, "object");
+	for (const name of names) assert.equal(cjs[name], esm[name], `${name} is a different value`);
 });
 
 test("dist mirrors the api folder slothlet scans", () => {

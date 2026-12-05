@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /src/api/convert/cohere/chat/to/anthropic/messages/response.mjs
+ *	@Filename: src/api/convert/cohere/chat/to/anthropic/messages/response.mjs
  *	@Date: 2026-11-21T10:00:00-08:00 (1795284000)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-21T10:00:00-08:00 (1795284000)
+ *	@Last modified time: 2026-11-29T22:52:42-08:00 (1796021562)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
