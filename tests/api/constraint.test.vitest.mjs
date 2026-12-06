@@ -1,17 +1,18 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /tests/api/constraint.test.vitest.mjs
- *	@Date: 2026-11-14T09:00:00-08:00 (1794333600)
+ *	@Filename: tests/api/constraint.test.vitest.mjs
+ *	@Date: 2026-11-14T09:00:00-08:00 (1794675600)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-14T09:00:00-08:00 (1794333600)
+ *	@Last modified time: 2026-11-29T22:53:01-08:00 (1796021581)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
  */
+
 import { afterEach, describe, expect, it } from "vitest";
 import { closeAll, make } from "../helpers/translator.mjs";
 import { addConstraint, check, fields } from "../../src/lib/constraint.mjs";

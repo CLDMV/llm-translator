@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /src/lib/routes.mjs
+ *	@Filename: src/lib/routes.mjs
  *	@Date: 2026-10-25T12:56:43-07:00 (1792958203)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-10-31T14:45:55-07:00 (1793483155)
+ *	@Last modified time: 2026-11-29T22:52:59-08:00 (1796021579)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -630,6 +630,29 @@ export function register(fastify, options, captured) {
 			const { chat } = await converted(request);
 			const { input_tokens } = await api.count(chat, { signal: controller.signal });
 			return reply.send({ object: "response.input_tokens", input_tokens });
+		});
+		// Compaction: the conversation (with `previous_response_id` or `conversation` resolved when a response store is on) is summarised by the upstream.
+		fastify.post("/v1/responses/compact", { bodyLimit }, async (request, reply) => {
+			const controller = new AbortController();
+			reply.raw.on("close", () => {
+				if (!reply.raw.writableFinished) controller.abort();
+			});
+			const body = request.body;
+			let source = body;
+			if (body !== null && typeof body === "object" && (body.previous_response_id != null || body.conversation != null)) {
+				const made = await api.responses.plan({ ...body, input: body.input ?? [], store: false });
+				if (made !== null) source = joined(made);
+			}
+			const onUsage = typeof options.onUsage === "function" ? (report) => options.onUsage(report, contexts.get(request)) : undefined;
+			return reject(
+				reply,
+				await api.responses.compact(source, {
+					signal: controller.signal,
+					clientHeaders: forwardable(request.headers),
+					onUsage,
+					log: request.log
+				})
+			);
 		});
 		// Stored responses (`store`, on by default) and background responses. `GET` answers the response object, or with `stream=true` the events of a
 		// background response created with `stream: true`, from the one after `starting_after`.

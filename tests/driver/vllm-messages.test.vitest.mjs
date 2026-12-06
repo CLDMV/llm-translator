@@ -1,4 +1,19 @@
 /**
+ *
+ *	@Project: @cldmv/llm-translator
+ *	@Filename: tests/driver/vllm-messages.test.vitest.mjs
+ *	@Date: 2026-11-14T17:07:54+00:00 (1794676074)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-11-29T22:53:06-08:00 (1796021586)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
+ */
+
+/**
  * @fileoverview vLLM's native `/v1/messages`: the `api` setting, version detection, normalisation, the requests that are converted anyway and the 404 fallback.
  */
 import { afterEach, describe, expect, it } from "vitest";

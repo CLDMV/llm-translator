@@ -1,6 +1,6 @@
 /**
- * The bytes of a stored file. The OpenAI front serves them. The Anthropic front does not: Anthropic only lets a client download files that its tools or skills
- * created, and every file here was uploaded (its `downloadable` is false), so the same request is refused with the same 400.
+ * The bytes of a stored file. The OpenAI front serves them. The Anthropic front serves only files a server tool created (code execution output,
+ * `downloadable: true`), as Anthropic does; an uploaded file is refused with the same 400 Anthropic gives.
  * @param {string} id - File id.
  * @param {any} [options] - `{ front }`.
  * @returns {Promise<{ data: Buffer, type: string, filename: string }>} The bytes, the media type and the file name.

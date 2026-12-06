@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /src/lib/websearch.mjs
+ *	@Filename: src/lib/websearch.mjs
  *	@Date: 2026-11-25T00:31:57-08:00 (1795595517)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-25T00:38:12-08:00 (1795595892)
+ *	@Last modified time: 2026-11-29T22:53:00-08:00 (1796021580)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *

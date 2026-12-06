@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/llm-translator
- *	@Filename: /src/api/convert/anthropic/messages/to/bedrock/converse/request.mjs
+ *	@Filename: src/api/convert/anthropic/messages/to/bedrock/converse/request.mjs
  *	@Date: 2026-11-19T09:00:00-08:00 (1795107600)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-19T09:00:00-08:00 (1795107600)
+ *	@Last modified time: 2026-11-29T22:52:40-08:00 (1796021560)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *

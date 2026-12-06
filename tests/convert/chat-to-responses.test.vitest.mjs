@@ -1,10 +1,25 @@
 /**
+ *
+ *	@Project: @cldmv/llm-translator
+ *	@Filename: tests/convert/chat-to-responses.test.vitest.mjs
+ *	@Date: 2026-11-19T16:20:15+00:00 (1795105215)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-11-29T22:53:04-08:00 (1796021584)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
+ */
+
+/**
  * @fileoverview Chat Completions reply and chunks to Responses object and stream events.
  */
 import { describe, expect, it } from "vitest";
 import { response } from "../../src/api/convert/openai/chat/to/openai/responses/response.mjs";
 import { stream } from "../../src/api/convert/openai/chat/to/openai/responses/stream.mjs";
-import { pack, unpack, failureOf } from "../../src/lib/responses.mjs";
+import { pack, unpack, failureOf, usageOf } from "../../src/lib/responses.mjs";
 import { collect, openaiSse } from "../helpers/streams.mjs";
 
 const state = { model: "m", echo: { instructions: "i", store: false } };
@@ -121,6 +136,11 @@ describe("response", () => {
 });
 
 describe("helpers", () => {
+	it("counts a missing side of a usage object as zero", () => {
+		expect(usageOf({ completion_tokens: 3 })).toMatchObject({ input_tokens: 0, output_tokens: 3, total_tokens: 3 });
+		expect(usageOf({ prompt_tokens: 2 })).toMatchObject({ input_tokens: 2, output_tokens: 0, total_tokens: 2 });
+	});
+
 	it("packs and unpacks reasoning details and refuses anything else", () => {
 		expect(pack(undefined)).toBeUndefined();
 		expect(pack([])).toBeUndefined();
