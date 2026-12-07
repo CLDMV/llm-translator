@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-29T22:53:02-08:00 (1796021582)
+ *	@Last modified time: 2026-12-06T22:00:13-08:00 (1796623213)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -84,7 +84,32 @@ describe("Chat Completions body helpers", () => {
 		]);
 		expect(out.messages[1]).toBe(body.messages[1]);
 		expect(images.carries({})).toBe(false);
-		expect(images.strip({}).messages).toEqual([]);
+		expect(images.strip({}).messages).toBeUndefined();
+	});
+
+	it("leaves a body whose messages are not a list alone", () => {
+		expect(images.carries({ messages: "not a list" })).toBe(false);
+		expect(images.carries({ messages: { 0: { content: [] } } })).toBe(false);
+		expect(images.strip({ model: "m", messages: "not a list" })).toEqual({ model: "m", messages: "not a list" });
+	});
+
+	it("forwards an OpenAI body with bad messages and returns the upstream's 400, not a 500", async () => {
+		const server = await fakeVllm({
+			chat: (_req, body, res) =>
+				Array.isArray(body.messages)
+					? json(res, 200, completion("ok"))
+					: json(res, 400, { error: { message: "messages: Input should be a valid list", type: "BadRequestError", code: 400 } })
+		});
+		try {
+			const api = await make({ upstreams: [{ url: server.url, api: "chat" }] });
+			const reply = await api.send({ model: "qwen3-coder", max_tokens: 16, messages: "not a list" }, { front: "openai" });
+			expect(reply.status).toBe(400);
+			expect(reply.body.error.message).toContain("valid list");
+			// The other chat request is the image-support probe; the bad body goes up exactly once.
+			expect(chats(server).filter((entry) => entry.body.messages === "not a list")).toHaveLength(1);
+		} finally {
+			await server.close();
+		}
 	});
 });
 
