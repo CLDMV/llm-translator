@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-29T22:52:58-08:00 (1796021578)
+ *	@Last modified time: 2026-12-06T22:00:13-08:00 (1796623213)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -53,7 +53,8 @@ export function refused(message) {
  * @returns {boolean} True when any message content has an `image_url` part.
  */
 export function carries(body) {
-	return (body?.messages ?? []).some(
+	// A forwarded OpenAI body is not validated here, so `messages` may be anything; the upstream answers a bad one with its own error.
+	return (Array.isArray(body?.messages) ? body.messages : []).some(
 		(message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === "image_url")
 	);
 }
@@ -64,7 +65,8 @@ export function carries(body) {
  * @returns {any} New body; messages without images are shared with the input.
  */
 export function strip(body) {
-	const messages = (body.messages ?? []).map((message) =>
+	if (!Array.isArray(body.messages)) return { ...body };
+	const messages = body.messages.map((message) =>
 		Array.isArray(message?.content) && message.content.some((part) => part?.type === "image_url")
 			? { ...message, content: message.content.map((part) => (part?.type === "image_url" ? { type: "text", text: NOTE } : part)) }
 			: message
