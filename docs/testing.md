@@ -8,13 +8,14 @@
 
 `tools/e2e/` holds the scripts used to run the translator against a real vLLM and a real Claude Code. The folder is not part of the npm package (`files` ships only `dist/` and `types/`) and coverage only measures `src/`. Everything the scripts create lives under `E2E_DIR`, by default `tmp/e2e` (gitignored): `models/`, `hf/` and `vllmcache/` for vLLM, `logs/`, an isolated Claude Code home in `cc-home/` and the scratch project in `cc-work/`.
 
-| Script                        | Purpose                                                                                                                                                           |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tools/e2e/vllm.sh`           | Starts vLLM (CPU build) in Docker on `127.0.0.1:8100`.                                                                                                            |
-| `tools/e2e/fake-vllm.mjs`     | A scripted vLLM-like server (port `FAKE_PORT`, default 8102) that answers the probes and replays Read/Write tool calls. `FAKE_DELAY_MS` delays every chat answer. |
-| `tools/e2e/log-proxy.mjs`     | Reverse proxy `LISTEN` (8101) to `TARGET` (8100) that logs every request and response body to `logs/<LOG>.jsonl`.                                                 |
-| `tools/e2e/claude.sh`         | Runs Claude Code with an isolated home against the translator and stores stdout, stderr and the exit code in `logs/`.                                             |
-| `tools/e2e/status.mjs <port>` | Prints `/v1/models` of a server, to check that it is up.                                                                                                          |
+| Script                        | Purpose                                                                                                                                                                      |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools/e2e/vllm.sh`           | Starts vLLM (CPU build) in Docker on `127.0.0.1:8100`.                                                                                                                       |
+| `tools/e2e/fake-vllm.mjs`     | A scripted vLLM-like server (port `FAKE_PORT`, default 8102) that answers the probes and replays Read/Write tool calls. `FAKE_DELAY_MS` delays every chat answer.            |
+| `tools/e2e/log-proxy.mjs`     | Reverse proxy `LISTEN` (8101) to `TARGET` (a port on 127.0.0.1, default 8100, or an `http://host:port` URL) that logs every request and response body to `logs/<LOG>.jsonl`. |
+| `tools/e2e/openai-sdk.mjs`    | Drives the OpenAI front with the official `openai` SDK (installed in a scratch folder named by `OPENAI_SDK`) and prints one PASS/FAIL line per check.                        |
+| `tools/e2e/claude.sh`         | Runs Claude Code with an isolated home against the translator and stores stdout, stderr and the exit code in `logs/`.                                                        |
+| `tools/e2e/status.mjs <port>` | Prints `/v1/models` of a server, to check that it is up.                                                                                                                     |
 
 ### Running vLLM on a CPU
 
@@ -72,9 +73,22 @@ Isolation rules the scripts enforce, and callers must keep:
 - `--dangerously-skip-permissions` is never added by the scripts. It is only acceptable in this setup, where the working directory is the throwaway `cc-work` project and the home is scratch; an unattended tool call can then only touch scratch files.
 - Stop the translator, the proxy and the fake server when done (select their PIDs explicitly; a pattern-matching `pkill -f` can match its own shell). Leave the vLLM container running or remove it with `docker rm -f llmt-vllm`.
 
+### OpenAI SDK against vLLM
+
+`openai-sdk.mjs` covers the OpenAI-to-OpenAI path with a real client: model listing, chat, streaming with `include_usage`, tool calls (plain and streamed, plus the follow-up turn with the tool result), a `length` cut-off, a vLLM extension field (`top_k`, `repetition_penalty`) and an unknown field (filtered by `passthroughFilter`), the single-model fallback for an unknown model name, and an invalid body. With `UPSTREAM_LOG` it also reads the `log-proxy.mjs` log to check which fields reached the upstream. The SDK is not a dependency of this repo:
+
+```bash
+npm --prefix tmp/e2e/sdk install openai@latest
+LISTEN=8101 TARGET=http://<vllm-host>:8000 node tools/e2e/log-proxy.mjs &
+node --conditions=llm-translator-dev src/bin/llm-translator.mjs --front openai --upstream http://127.0.0.1:8101 --port 8787 &
+OPENAI_SDK=tmp/e2e/sdk MODEL=<served model> UPSTREAM_LOG=tmp/e2e/logs/upstream.jsonl node tools/e2e/openai-sdk.mjs
+```
+
+Result, December 2026: 11/11 checks pass with `openai` 7.71.0 against GLM-5.3-Flash on a GPU vLLM (0.1.dev21830). Streamed chunks carry the reasoning as `reasoning` deltas, and both the non-streaming and the streamed tool calls parse. An invalid body comes back as vLLM's own 400, with its `error.type` (`"Bad Request"`) unchanged; the SDK reads it as a normal `BadRequestError`. This run found [#234](https://github.com/CLDMV/llm-translator/issues/234) (a non-list `messages` crashed the route with a 500), fixed in v0.20.1.
+
 ## Untested paths
 
-Everything below needs a real backend, client or API key and has not been run. The runs are tracked under the epic [Real-backend validation](https://github.com/CLDMV/llm-translator/issues/62). So far only single `-p` print-mode Claude Code runs against Qwen3-1.7B on a CPU vLLM (hermes and qwen3 parsers) were done.
+Everything below needs a real backend, client or API key and has not been run. The runs are tracked under the epic [Real-backend validation](https://github.com/CLDMV/llm-translator/issues/62). So far only single `-p` print-mode Claude Code runs against Qwen3-1.7B on a CPU vLLM (hermes and qwen3 parsers) and the `openai` SDK run above were done.
 
 | Path                                                                                                  | Issue                                                    |
 | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
@@ -83,7 +97,6 @@ Everything below needs a real backend, client or API key and has not been run. T
 | Claude Code default tool search (`ENABLE_TOOL_SEARCH` unset) with a model that calls tools            | [#65](https://github.com/CLDMV/llm-translator/issues/65) |
 | Native `claude-*` route against the real Anthropic API (headers, streaming, pings, `count_tokens`)    | [#66](https://github.com/CLDMV/llm-translator/issues/66) |
 | OpenAI front to the Anthropic API with the official `openai` SDK                                      | [#67](https://github.com/CLDMV/llm-translator/issues/67) |
-| OpenAI front to vLLM with the official `openai` SDK                                                   | [#68](https://github.com/CLDMV/llm-translator/issues/68) |
 | Anthropic front to the official OpenAI API                                                            | [#69](https://github.com/CLDMV/llm-translator/issues/69) |
 | Image-refusal wordings of non-vLLM backends (`src/lib/images.mjs`)                                    | [#70](https://github.com/CLDMV/llm-translator/issues/70) |
 | Throughput and latency benchmark on a GPU host                                                        | [#71](https://github.com/CLDMV/llm-translator/issues/71) |
