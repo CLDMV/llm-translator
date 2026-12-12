@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-29T22:53:13-08:00 (1796021593)
+ *	@Last modified time: 2026-12-06T21:55:58-08:00 (1796622958)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -17,7 +17,8 @@
  * @fileoverview A logging reverse proxy for one upstream: every request and response body is appended to
  * `<E2E_DIR>/logs/<LOG>.jsonl`, which shows exactly what the translator sent to the model and what came back.
  *
- * Environment: `LISTEN` (default 8101), `TARGET` (upstream port, default 8100), `LOG` (log name, default `upstream`), `E2E_DIR`.
+ * Environment: `LISTEN` (default 8101), `TARGET` (upstream port on 127.0.0.1, or an `http://host:port` URL; default 8100), `LOG` (log name,
+ * default `upstream`), `E2E_DIR`.
  */
 import http from "node:http";
 import fs from "node:fs";
@@ -27,6 +28,8 @@ import { logs } from "./paths.mjs";
 fs.mkdirSync(logs, { recursive: true });
 const file = path.join(logs, `${process.env.LOG ?? "upstream"}.jsonl`);
 let count = 0;
+const raw = process.env.TARGET ?? "8100";
+const target = /^\d+$/.test(raw) ? { hostname: "127.0.0.1", port: Number(raw) } : new URL(raw);
 
 /**
  * Append one JSON line to the log.
@@ -44,7 +47,13 @@ http
 			const body = Buffer.concat(parts);
 			record({ id, dir: "req", method: req.method, url: req.url, body: body.toString() });
 			const upstream = http.request(
-				{ host: "127.0.0.1", port: Number(process.env.TARGET ?? 8100), path: req.url, method: req.method, headers: req.headers },
+				{
+					host: target.hostname,
+					port: Number(target.port || 80),
+					path: req.url,
+					method: req.method,
+					headers: { ...req.headers, host: target.host ?? `${target.hostname}:${target.port}` }
+				},
 				(answer) => {
 					res.writeHead(answer.statusCode, answer.headers);
 					const reply = [];
