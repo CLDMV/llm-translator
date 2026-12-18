@@ -19,6 +19,7 @@ Use it as a library when you want the conversion without any I/O (`request`, `re
 
 ### Latest: v0.20.2 (December 2026)
 
+- **Claude Code against GLM-5.3-Flash**: every documented Claude Code scenario, default tool search included, passes against GLM-5.3-Flash on a GPU vLLM; the results are in `docs/testing.md` ([#251](https://github.com/CLDMV/llm-translator/pull/251)).
 - **Test runner bump, no runtime change**: `@cldmv/vitest-runner` moves to 2.2.2, which loads `flatted` from its own dependencies and passes a `--config` through to the coverage merge ([#245](https://github.com/CLDMV/llm-translator/pull/245), [#247](https://github.com/CLDMV/llm-translator/pull/247)). Dev dependency only; no runtime code changed.
 - [View full v0.20.2 Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.20.2.md)
 
