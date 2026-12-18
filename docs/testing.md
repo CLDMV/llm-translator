@@ -86,20 +86,38 @@ OPENAI_SDK=tmp/e2e/sdk MODEL=<served model> UPSTREAM_LOG=tmp/e2e/logs/upstream.j
 
 Result, December 2026: 11/11 checks pass with `openai` 7.71.0 against GLM-5.3-Flash on a GPU vLLM (0.1.dev21830). Streamed chunks carry the reasoning as `reasoning` deltas, and both the non-streaming and the streamed tool calls parse. An invalid body comes back as vLLM's own 400, with its `error.type` (`"Bad Request"`) unchanged; the SDK reads it as a normal `BadRequestError`. This run found [#234](https://github.com/CLDMV/llm-translator/issues/234) (a non-list `messages` crashed the route with a 500), fixed in v0.20.1.
 
+### Claude Code against GLM-5.3-Flash
+
+Result, December 2026: every scenario above passes with Claude Code 2.1.353 against GLM-5.3-Flash (NVIDIA FP4 build) on a GPU vLLM (0.1.dev21830, reasoning parser `glm45`, auto tool choice with vLLM's GLM tool parser). vLLM reports a development version, so the translator converts to Chat Completions instead of using vLLM's `/v1/messages`.
+
+| Scenario                                         | Result                                                                                                                                                                                                                                                     |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plain question                                   | Answered in one turn.                                                                                                                                                                                                                                      |
+| Read and summarise a file                        | One `Read` call, correct summary.                                                                                                                                                                                                                          |
+| `--continue`                                     | Answered from the previous turn's context.                                                                                                                                                                                                                 |
+| Write                                            | One `Write` call, exact file content.                                                                                                                                                                                                                      |
+| Two files at once                                | Two `Read` calls in one streamed assistant turn (parallel tool calls), both results used.                                                                                                                                                                  |
+| Thinking (`MAX_THINKING_TOKENS`)                 | Correct answer; the reasoning comes back as thinking blocks.                                                                                                                                                                                               |
+| Read of a one-page PDF                           | Page text read; the page image goes to the model after the tool result and is used.                                                                                                                                                                        |
+| Default tool search (`ENABLE_TOOL_SEARCH` unset) | 12 tools from Claude Code, 11 upstream (no placeholder). The model called `ToolSearch` with `select:NotebookEdit`, the result went up as `[Tool loaded: NotebookEdit]`, the next request offered `NotebookEdit`, and the model used it to insert the cell. |
+| `deferredTools: "drop"`                          | `ToolSearch` and every deferred tool withheld; the model could not reach `NotebookEdit` and said so in text.                                                                                                                                               |
+| `ENABLE_TOOL_SEARCH=false`                       | All 21 tools inline, `NotebookEdit` called directly.                                                                                                                                                                                                       |
+
+The tool-search runs used the same prompt each time (insert a markdown cell with `NotebookEdit`, no `Write`, `Edit` or `Bash`), in a fresh copy of a one-cell notebook. Settings go under `settings` in a `--config` file; a top-level `deferredTools` key is ignored without a warning ([#250](https://github.com/CLDMV/llm-translator/issues/250)).
+
 ## Untested paths
 
-Everything below needs a real backend, client or API key and has not been run. The runs are tracked under the epic [Real-backend validation](https://github.com/CLDMV/llm-translator/issues/62). So far only single `-p` print-mode Claude Code runs against Qwen3-1.7B on a CPU vLLM (hermes and qwen3 parsers) and the `openai` SDK run above were done.
+Everything below needs a real backend, client or API key and has not been run. The runs are tracked under the epic [Real-backend validation](https://github.com/CLDMV/llm-translator/issues/62). So far single `-p` print-mode Claude Code runs against Qwen3-1.7B on a CPU vLLM (hermes and qwen3 parsers) and against GLM-5.3-Flash on a GPU vLLM, and the `openai` SDK run above, were done.
 
-| Path                                                                                                  | Issue                                                    |
-| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Interactive Claude Code session: long multi-turn run, auto-compaction, subagents, the interactive UI  | [#63](https://github.com/CLDMV/llm-translator/issues/63) |
-| A capable model (Qwen3-8B or larger, ideally on a GPU) and other model families and vLLM tool parsers | [#64](https://github.com/CLDMV/llm-translator/issues/64) |
-| Claude Code default tool search (`ENABLE_TOOL_SEARCH` unset) with a model that calls tools            | [#65](https://github.com/CLDMV/llm-translator/issues/65) |
-| Native `claude-*` route against the real Anthropic API (headers, streaming, pings, `count_tokens`)    | [#66](https://github.com/CLDMV/llm-translator/issues/66) |
-| OpenAI front to the Anthropic API with the official `openai` SDK                                      | [#67](https://github.com/CLDMV/llm-translator/issues/67) |
-| Anthropic front to the official OpenAI API                                                            | [#69](https://github.com/CLDMV/llm-translator/issues/69) |
-| Image-refusal wordings of non-vLLM backends (`src/lib/images.mjs`)                                    | [#70](https://github.com/CLDMV/llm-translator/issues/70) |
-| Throughput and latency benchmark on a GPU host                                                        | [#71](https://github.com/CLDMV/llm-translator/issues/71) |
+| Path                                                                                                         | Issue                                                    |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| Interactive Claude Code session: long multi-turn run, auto-compaction, subagents, the interactive UI         | [#63](https://github.com/CLDMV/llm-translator/issues/63) |
+| Other model families and vLLM tool parsers (Qwen3, Qwen3-Coder, Llama 3.x, Mistral, other reasoning parsers) | [#64](https://github.com/CLDMV/llm-translator/issues/64) |
+| Native `claude-*` route against the real Anthropic API (headers, streaming, pings, `count_tokens`)           | [#66](https://github.com/CLDMV/llm-translator/issues/66) |
+| OpenAI front to the Anthropic API with the official `openai` SDK                                             | [#67](https://github.com/CLDMV/llm-translator/issues/67) |
+| Anthropic front to the official OpenAI API                                                                   | [#69](https://github.com/CLDMV/llm-translator/issues/69) |
+| Image-refusal wordings of non-vLLM backends (`src/lib/images.mjs`)                                           | [#70](https://github.com/CLDMV/llm-translator/issues/70) |
+| Throughput and latency benchmark on a GPU host                                                               | [#71](https://github.com/CLDMV/llm-translator/issues/71) |
 
 Drivers for llama.cpp, Ollama, SGLang and LM Studio ([#33](https://github.com/CLDMV/llm-translator/issues/33), [#34](https://github.com/CLDMV/llm-translator/issues/34), [#36](https://github.com/CLDMV/llm-translator/issues/36), [#37](https://github.com/CLDMV/llm-translator/issues/37)) carry the same note: they need real-backend validation when they are written. Tool search handling is also tracked in [#56](https://github.com/CLDMV/llm-translator/issues/56).
 
