@@ -17,17 +17,17 @@ Use it as a library when you want the conversion without any I/O (`request`, `re
 
 ## ✨ What's New
 
-### Latest: v0.20.1 (December 2026)
+### Latest: v0.20.2 (December 2026)
 
-- **OpenAI front fix**: a chat request whose `messages` is not a list now gets the upstream's own 400 instead of a 500 from the translator.
-- [View full v0.20.1 Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.20.1.md)
+- **Test runner bump, no runtime change**: `@cldmv/vitest-runner` moves to 2.2.2, which loads `flatted` from its own dependencies and passes a `--config` through to the coverage merge ([#245](https://github.com/CLDMV/llm-translator/pull/245), [#247](https://github.com/CLDMV/llm-translator/pull/247)). Dev dependency only; no runtime code changed.
+- [View full v0.20.2 Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.20.2.md)
 
 ### Recent Releases
 
+- **v0.20.1** (December 2026) — a chat request whose `messages` is not a list gets the upstream's own 400 instead of a 500 from the translator ([Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.20.1.md))
 - **v0.20.0** (December 2026) — OpenAI Responses hosted tools (`web_search`, `code_interpreter`, `tool_search`, `shell`, `apply_patch`, `mcp`, `computer_use_preview`) and compaction ([Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.20.0.md))
 - **v0.19.0** (November 2026) — Anthropic server tools (`web_search`, `web_fetch`, `code_execution`, `tool_search`) on every upstream through pluggable executors ([Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.19.0.md))
 - **v0.18.0** (November 2026) — the OpenAI Batch API, Anthropic Message Batches and the stateful Responses API ([Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.18.0.md))
-- **v0.17.0** (November 2026) — the Files API on both fronts, Anthropic client tools on every upstream, and the Bedrock gaps closed ([Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.17.0.md))
 
 📚 **For complete version history and detailed release notes, see the [docs/changelog/](https://github.com/CLDMV/llm-translator/tree/master/docs/changelog/) folder.**
 
