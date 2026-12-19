@@ -75,7 +75,7 @@ Claude Code also makes background requests (titles, summaries, classification) w
 ## Troubleshooting
 
 - `400 "auto" tool choice requires --enable-auto-tool-choice`: the vLLM flags in step 1 are missing.
-- Claude Code warns about an unknown model: it assumes a 200k window for ids it does not recognize. Keep vLLM's `--max-model-len` in mind, since the translator reports the real limit through overflow errors.
+- Claude Code warns about an unknown model: it assumes a default context window for ids it does not recognize (1M tokens in Claude Code 2.1.353, 200k in older versions). Keep vLLM's `--max-model-len` in mind, since the translator reports the real limit through overflow errors.
 - Check what was detected with `api.status()` (library) or the startup log, and see [server.md](server.md) for pings and auth.
 
 ## Tool search
@@ -94,9 +94,9 @@ The `toolSearch` setting ([settings](settings.md)) chooses what happens:
 
 **Prompt caching.** Between loads the tools list is identical from request to request, and a load only appends to its end. That does not keep the prompt prefix intact: most chat templates (Qwen3, GLM, Llama, Mistral, DeepSeek) render the tools into the system block, so each load changes the prompt right after the system text and the server prefills the whole conversation again. Expect one full re-prefill per load. Where prefill is slow and the deferred definitions are in the request, prefer `inline` or `ENABLE_TOOL_SEARCH=false`. `expand` stays the default because Claude Code often sends the deferred definitions only through `ToolSearch` results, which `inline` cannot offer.
 
-**Per model family.** Nothing here has been run against a real backend ([#65](https://github.com/CLDMV/llm-translator/issues/65)); the notes follow from what each mode needs.
+**Per model family.** `expand` was run end to end against GLM-5.3-Flash on vLLM ([testing.md](testing.md#claude-code-against-glm-53-flash)); the other notes follow from what each mode needs.
 
-- `expand` needs ordinary function calling and a model that decides to call `ToolSearch` first. Whether a given family (Qwen3 and Qwen3-Coder, GLM, Kimi, DeepSeek, Llama, Mistral) does that has not been tested for any of them.
-- Small models are unlikely to call `ToolSearch` reliably (not yet tested, see [#65](https://github.com/CLDMV/llm-translator/issues/65)), so use `inline` or `ENABLE_TOOL_SEARCH=false` in Claude Code for them; the latter sends every tool inline and no `ToolSearch`.
+- `expand` needs ordinary function calling and a model that decides to call `ToolSearch` first. GLM-5.3-Flash does: it called `ToolSearch` with `select:<name>` for a deferred tool and then used the tool. Qwen3 and Qwen3-Coder, Kimi, DeepSeek, Llama and Mistral have not been tested ([#64](https://github.com/CLDMV/llm-translator/issues/64)).
+- Small models are unlikely to call `ToolSearch` reliably (Qwen3-1.7B on a CPU never called a tool in the default mode), so use `inline` or `ENABLE_TOOL_SEARCH=false` in Claude Code for them; the latter sends every tool inline and no `ToolSearch`.
 - `native` is for a server and chat template that show the referenced tool to the model. vLLM accepts `tool_reference` content parts in tool messages, but accepting a part does not mean the model's template renders the tool definition, so no bundled driver turns it on. A driver for such a server returns `{ toolSearch: "native" }` from its `settings()`, or set it per upstream in `settings`.
 - The hosted OpenAI API driver sets `deferredTools: "drop"`: deferred tools and `ToolSearch` are removed.
