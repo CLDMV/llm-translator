@@ -17,18 +17,17 @@ Use it as a library when you want the conversion without any I/O (`request`, `re
 
 ## ✨ What's New
 
-### Latest: v0.20.2 (December 2026)
+### Latest: v0.20.3 (December 2026)
 
-- **Claude Code against GLM-5.3-Flash**: every documented Claude Code scenario, default tool search included, passes against GLM-5.3-Flash on a GPU vLLM; the results are in `docs/testing.md` ([#251](https://github.com/CLDMV/llm-translator/pull/251)).
-- **Test runner bump, no runtime change**: `@cldmv/vitest-runner` moves to 2.2.2, which loads `flatted` from its own dependencies and passes a `--config` through to the coverage merge ([#245](https://github.com/CLDMV/llm-translator/pull/245), [#247](https://github.com/CLDMV/llm-translator/pull/247)). Dev dependency only; no runtime code changed.
-- [View full v0.20.2 Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.20.2.md)
+- **Dev tooling only, no runtime change**: `@cldmv/fix-headers` moves to 2.8.0, `@cldmv/configs` to 1.8.0 and `@cldmv/vitest-runner` to 2.2.4 ([#252](https://github.com/CLDMV/llm-translator/pull/252), [#255](https://github.com/CLDMV/llm-translator/pull/255), [#256](https://github.com/CLDMV/llm-translator/pull/256), [#257](https://github.com/CLDMV/llm-translator/pull/257)), and the pre-commit hook now installs from a git worktree ([#254](https://github.com/CLDMV/llm-translator/pull/254)). The translator behaves the same as v0.20.2.
+- [View full v0.20.3 Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.20.3.md)
 
 ### Recent Releases
 
+- **v0.20.2** (December 2026) — every documented Claude Code scenario, default tool search included, passes against GLM-5.3-Flash on a GPU vLLM ([Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.20.2.md))
 - **v0.20.1** (December 2026) — a chat request whose `messages` is not a list gets the upstream's own 400 instead of a 500 from the translator ([Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.20.1.md))
 - **v0.20.0** (December 2026) — OpenAI Responses hosted tools (`web_search`, `code_interpreter`, `tool_search`, `shell`, `apply_patch`, `mcp`, `computer_use_preview`) and compaction ([Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.20.0.md))
 - **v0.19.0** (November 2026) — Anthropic server tools (`web_search`, `web_fetch`, `code_execution`, `tool_search`) on every upstream through pluggable executors ([Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.19.0.md))
-- **v0.18.0** (November 2026) — the OpenAI Batch API, Anthropic Message Batches and the stateful Responses API ([Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.18.0.md))
 
 📚 **For complete version history and detailed release notes, see the [docs/changelog/](https://github.com/CLDMV/llm-translator/tree/master/docs/changelog/) folder.**
 
