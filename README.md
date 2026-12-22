@@ -19,7 +19,7 @@ Use it as a library when you want the conversion without any I/O (`request`, `re
 
 ### Latest: v0.20.3 (December 2026)
 
-- **Dev tooling only, no runtime change**: `@cldmv/fix-headers` moves to 2.8.0, `@cldmv/configs` to 1.8.0 and `@cldmv/vitest-runner` to 2.2.4 ([#252](https://github.com/CLDMV/llm-translator/pull/252), [#255](https://github.com/CLDMV/llm-translator/pull/255), [#256](https://github.com/CLDMV/llm-translator/pull/256), [#257](https://github.com/CLDMV/llm-translator/pull/257)), and the pre-commit hook now installs from a git worktree ([#254](https://github.com/CLDMV/llm-translator/pull/254)). The translator behaves the same as v0.20.2.
+- **Dev tooling only, no runtime change**: `@cldmv/fix-headers` moves to 2.9.0, `@cldmv/configs` to 1.8.1 and `@cldmv/vitest-runner` to 2.2.4 ([#252](https://github.com/CLDMV/llm-translator/pull/252), [#255](https://github.com/CLDMV/llm-translator/pull/255), [#256](https://github.com/CLDMV/llm-translator/pull/256), [#257](https://github.com/CLDMV/llm-translator/pull/257), [#259](https://github.com/CLDMV/llm-translator/pull/259)), and the pre-commit hook now installs from a git worktree ([#254](https://github.com/CLDMV/llm-translator/pull/254)). The translator behaves the same as v0.20.2.
 - [View full v0.20.3 Changelog](https://github.com/CLDMV/llm-translator/blob/master/docs/changelog/v0/v0.20.3.md)
 
 ### Recent Releases
