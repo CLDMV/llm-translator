@@ -109,15 +109,15 @@ The tool-search runs used the same prompt each time (insert a markdown cell with
 
 Everything below needs a real backend, client or API key and has not been run. The runs are tracked under the epic [Real-backend validation](https://github.com/CLDMV/llm-translator/issues/62). So far single `-p` print-mode Claude Code runs against Qwen3-1.7B on a CPU vLLM (hermes and qwen3 parsers) and against GLM-5.3-Flash on a GPU vLLM, and the `openai` SDK run above, were done.
 
-| Path                                                                                                         | Issue                                                    |
-| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| Interactive Claude Code session: long multi-turn run, auto-compaction, subagents, the interactive UI         | [#63](https://github.com/CLDMV/llm-translator/issues/63) |
-| Other model families and vLLM tool parsers (Qwen3, Qwen3-Coder, Llama 3.x, Mistral, other reasoning parsers) | [#64](https://github.com/CLDMV/llm-translator/issues/64) |
-| Native `claude-*` route against the real Anthropic API (headers, streaming, pings, `count_tokens`)           | [#66](https://github.com/CLDMV/llm-translator/issues/66) |
-| OpenAI front to the Anthropic API with the official `openai` SDK                                             | [#67](https://github.com/CLDMV/llm-translator/issues/67) |
-| Anthropic front to the official OpenAI API                                                                   | [#69](https://github.com/CLDMV/llm-translator/issues/69) |
-| Image-refusal wordings of non-vLLM backends (`src/lib/images.mjs`)                                           | [#70](https://github.com/CLDMV/llm-translator/issues/70) |
-| Throughput and latency benchmark on a GPU host                                                               | [#71](https://github.com/CLDMV/llm-translator/issues/71) |
+| Path                                                                                                         | Issue                                                      |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| Interactive Claude Code session: long multi-turn run, auto-compaction, subagents, the interactive UI         | [#63](https://github.com/CLDMV/llm-translator/issues/63)   |
+| Other model families and vLLM tool parsers (Qwen3, Qwen3-Coder, Llama 3.x, Mistral, other reasoning parsers) | [#260](https://github.com/CLDMV/llm-translator/issues/260) |
+| Native `claude-*` route against the real Anthropic API (headers, streaming, pings, `count_tokens`)           | [#66](https://github.com/CLDMV/llm-translator/issues/66)   |
+| OpenAI front to the Anthropic API with the official `openai` SDK                                             | [#67](https://github.com/CLDMV/llm-translator/issues/67)   |
+| Anthropic front to the official OpenAI API                                                                   | [#69](https://github.com/CLDMV/llm-translator/issues/69)   |
+| Image-refusal wordings of non-vLLM backends (`src/lib/images.mjs`)                                           | [#70](https://github.com/CLDMV/llm-translator/issues/70)   |
+| Throughput and latency benchmark on a GPU host                                                               | [#71](https://github.com/CLDMV/llm-translator/issues/71)   |
 
 Drivers for llama.cpp, Ollama, SGLang and LM Studio ([#33](https://github.com/CLDMV/llm-translator/issues/33), [#34](https://github.com/CLDMV/llm-translator/issues/34), [#36](https://github.com/CLDMV/llm-translator/issues/36), [#37](https://github.com/CLDMV/llm-translator/issues/37)) carry the same note: they need real-backend validation when they are written. Tool search handling is also tracked in [#56](https://github.com/CLDMV/llm-translator/issues/56).
 
