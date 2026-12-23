@@ -30,14 +30,10 @@ done
 shift
 
 cd "$DIR/cc-work" || exit 1
-# `env -i` drops every inherited variable (API keys, the real HOME, proxy settings); only what is listed below is visible.
-# API_TIMEOUT_MS is generous because a CPU model needs minutes per turn.
-env -i PATH="$PATH" \
-	HOME="$DIR/cc-home" XDG_CONFIG_HOME="$DIR/cc-home/.config" XDG_DATA_HOME="$DIR/cc-home/.local/share" XDG_CACHE_HOME="$DIR/cc-home/.cache" \
-	ANTHROPIC_BASE_URL="http://127.0.0.1:${PORT:-8787}" ANTHROPIC_AUTH_TOKEN=test ANTHROPIC_MODEL="$model" \
-	ANTHROPIC_DEFAULT_OPUS_MODEL="$model" ANTHROPIC_DEFAULT_SONNET_MODEL="$model" ANTHROPIC_DEFAULT_HAIKU_MODEL="$model" \
-	API_TIMEOUT_MS=3600000 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 DISABLE_AUTOUPDATER=1 CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096 \
-	"${extra[@]}" "${CLAUDE_BIN:-claude}" "$@" > "$DIR/logs/$name.out" 2> "$DIR/logs/$name.err"
+# `env -i` drops every inherited variable (API keys, the real HOME, proxy settings); only what claude-env.mjs lists is visible, and
+# interactive.mjs takes the same list. API_TIMEOUT_MS is generous there because a CPU model needs minutes per turn.
+mapfile -d '' -t vars < <(E2E_DIR="$DIR" PORT="${PORT:-8787}" MODEL="$model" node "$HERE/claude-env.mjs")
+env -i "${vars[@]}" "${extra[@]}" "${CLAUDE_BIN:-claude}" "$@" > "$DIR/logs/$name.out" 2> "$DIR/logs/$name.err"
 code=$?
 echo "$code" > "$DIR/logs/$name.exit"
 exit "$code"

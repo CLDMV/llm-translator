@@ -1,0 +1,338 @@
+/**
+ *
+ *	@Project: @cldmv/llm-translator
+ *	@Filename: tools/e2e/interactive-lib.mjs
+ *	@Date: 2026-12-22T00:00:00-08:00 (1797926400)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-12-22T00:00:00-08:00 (1797926400)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
+ */
+
+/**
+ * @fileoverview Helpers for `interactive.mjs`: a tmux wrapper, incremental readers for the JSONL logs the session writes (Claude Code hook
+ * events, the `log-proxy.mjs` logs), request bookkeeping (in flight, streaming overlap) and the debug-log patterns that mean trouble.
+ */
+import fs from "node:fs";
+import { spawnSync } from "node:child_process";
+
+/**
+ * Wait for a time.
+ * @param {number} ms - Milliseconds.
+ * @returns {Promise<void>}
+ */
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Poll until a test returns something truthy; give up with an error after the deadline.
+ * @param {() => any} test - Test, may throw to abort the wait.
+ * @param {number} ms - Deadline in milliseconds.
+ * @param {string} what - What is waited for (named in the error).
+ * @param {number} [every] - Poll interval in milliseconds.
+ * @returns {Promise<any>} The truthy value.
+ */
+export async function until(test, ms, what, every = 250) {
+	const end = Date.now() + ms;
+	for (;;) {
+		const value = await test();
+		if (value) return value;
+		if (Date.now() > end) throw new Error(`timed out after ${Math.round(ms / 1000)} s waiting for ${what}`);
+		await sleep(every);
+	}
+}
+
+/** A detached tmux session on its own socket, so it never touches the user's tmux server. */
+export class Tmux {
+	/**
+	 * @param {string} socket - Socket name (`tmux -L`).
+	 */
+	constructor(socket) {
+		this.socket = socket;
+	}
+
+	/**
+	 * Run one tmux command.
+	 * @param {...string} args - Arguments.
+	 * @returns {import("node:child_process").SpawnSyncReturns<string>} Result.
+	 */
+	run(...args) {
+		return spawnSync("tmux", ["-L", this.socket, ...args], { encoding: "utf8" });
+	}
+
+	/**
+	 * Start the detached session running a shell command.
+	 * @param {string} command - Shell command.
+	 * @param {string} cwd - Working directory.
+	 * @returns {void}
+	 */
+	start(command, cwd) {
+		const result = this.run("new-session", "-d", "-s", "main", "-x", "200", "-y", "50", "-c", cwd, command);
+		if (result.status !== 0) throw new Error(`tmux new-session failed: ${result.stderr}`);
+	}
+
+	/** @returns {boolean} Whether the session (and so the program in it) still exists. */
+	alive() {
+		return this.run("has-session", "-t", "main").status === 0;
+	}
+
+	/** @returns {string} The screen, with scrollback. */
+	capture() {
+		return this.run("capture-pane", "-p", "-t", "main", "-S", "-300").stdout ?? "";
+	}
+
+	/**
+	 * Type text literally.
+	 * @param {string} text - Text.
+	 * @returns {void}
+	 */
+	type(text) {
+		this.run("send-keys", "-t", "main", "-l", text);
+	}
+
+	/**
+	 * Press a named key (`Enter`, `Escape`).
+	 * @param {string} name - tmux key name.
+	 * @returns {void}
+	 */
+	key(name) {
+		this.run("send-keys", "-t", "main", name);
+	}
+
+	/** Stop the tmux server of this socket. */
+	kill() {
+		this.run("kill-server");
+	}
+}
+
+/** Reads a growing JSONL file incrementally, mapping every line (return `null` to drop it). */
+export class Feed {
+	/**
+	 * @param {string} file - File path (may not exist yet).
+	 * @param {(line: string) => any} parse - Line to item, or null.
+	 */
+	constructor(file, parse) {
+		this.file = file;
+		this.parse = parse;
+		this.offset = 0;
+		this.rest = "";
+		/** @type {any[]} */
+		this.items = [];
+	}
+
+	/**
+	 * Read what was appended since the last call.
+	 * @returns {number} Number of new items.
+	 */
+	poll() {
+		let size;
+		try {
+			size = fs.statSync(this.file).size;
+		} catch {
+			return 0;
+		}
+		if (size < this.offset) {
+			this.offset = 0;
+			this.rest = "";
+		}
+		if (size === this.offset) return 0;
+		const handle = fs.openSync(this.file, "r");
+		const buffer = Buffer.alloc(size - this.offset);
+		fs.readSync(handle, buffer, 0, buffer.length, this.offset);
+		fs.closeSync(handle);
+		this.offset = size;
+		const lines = (this.rest + buffer.toString()).split("\n");
+		this.rest = lines.pop() ?? "";
+		let added = 0;
+		for (const line of lines) {
+			if (!line) continue;
+			let item = null;
+			try {
+				item = this.parse(line);
+			} catch {
+				// A line that does not parse is dropped; the logs are written by processes that can be killed mid-line.
+			}
+			if (item) {
+				this.items.push(item);
+				added += 1;
+			}
+		}
+		return added;
+	}
+}
+
+/**
+ * Parse a hook log line: the hook command writes `<epoch ms> <event JSON>`.
+ * @param {string} line - Line.
+ * @returns {object} The event with `ms`.
+ */
+export function parseHook(line) {
+	const at = line.indexOf(" ");
+	return { ms: Number(line.slice(0, at)), ...JSON.parse(line.slice(at + 1)) };
+}
+
+const TAG = /\[(t\d+|g\d+|f\d+|sub-[a-z])\]/g;
+
+/**
+ * Parse a `log-proxy.mjs` line into a compact record (bodies are reduced to what the checks need).
+ * @param {string} line - Line.
+ * @returns {object} Record: `{ id, dir, t, ... }`.
+ */
+export function parseProxy(line) {
+	const entry = JSON.parse(line);
+	const record = { id: entry.id, dir: entry.dir, t: Date.parse(entry.t) };
+	if (entry.dir === "req") {
+		const body = entry.body ?? "";
+		let messages = 0;
+		try {
+			messages = JSON.parse(body).messages?.length ?? 0;
+		} catch {
+			// not JSON (a probe)
+		}
+		return {
+			...record,
+			url: entry.url,
+			bytes: entry.bytes ?? body.length,
+			messages,
+			tags: [...new Set([...body.matchAll(TAG)].map((match) => match[1]))],
+			summary: /detailed summary of the conversation|summary of the conversation so far/i.test(body)
+		};
+	}
+	if (entry.dir === "res") {
+		const used = [...(entry.body ?? "").matchAll(/"(?:prompt|input)_tokens":\s*(\d+)/g)].at(-1);
+		return {
+			...record,
+			status: entry.status,
+			ms: entry.ms,
+			first_ms: entry.first_ms,
+			bytes: entry.bytes,
+			tokens: used ? Number(used[1]) : null
+		};
+	}
+	return { ...record, ms: entry.ms, status: entry.status, bytes: entry.bytes, reason: entry.reason ?? entry.error };
+}
+
+/**
+ * Join proxy records into requests: `{ id, req, first?, end? }` where `end` is the `res`, `abort` or `error` record.
+ * @param {object[]} items - Records.
+ * @returns {{id: number, req: any, first?: any, end?: any}[]} Requests in start order.
+ */
+export function requestsOf(items) {
+	const map = new Map();
+	for (const item of items) {
+		const request = map.get(item.id) ?? { id: item.id };
+		if (item.dir === "req") request.req = item;
+		else if (item.dir === "first") request.first = item;
+		else request.end ??= item;
+		map.set(item.id, request);
+	}
+	return [...map.values()].filter((request) => request.req);
+}
+
+/**
+ * Requests that have started but have no `res`, `abort` or `error` record yet.
+ * @param {object[]} items - Records.
+ * @returns {any[]} Requests in flight.
+ */
+export const inFlight = (items) => requestsOf(items).filter((request) => !request.end);
+
+/**
+ * The most requests that were streaming (first byte to end) at the same moment within a window.
+ * @param {any[]} requests - From `requestsOf`.
+ * @param {number} from - Window start (epoch ms).
+ * @param {number} to - Window end (epoch ms).
+ * @returns {number} Peak overlap.
+ */
+export function overlap(requests, from, to) {
+	const edges = [];
+	for (const request of requests) {
+		if (!request.first) continue;
+		const start = Math.max(from, request.first.t);
+		const end = Math.min(to, request.end?.t ?? to);
+		if (end > start) edges.push([start, 1], [end, -1]);
+	}
+	edges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+	let now = 0;
+	let peak = 0;
+	for (const [, change] of edges) {
+		now += change;
+		peak = Math.max(peak, now);
+	}
+	return peak;
+}
+
+/**
+ * Read a JSONL file whole (lines that do not parse are skipped).
+ * @param {string} file - Path.
+ * @returns {any[]} Rows.
+ */
+export function readRows(file) {
+	if (!fs.existsSync(file)) return [];
+	return fs
+		.readFileSync(file, "utf8")
+		.split("\n")
+		.filter(Boolean)
+		.flatMap((line) => {
+			try {
+				return [JSON.parse(line)];
+			} catch {
+				return [];
+			}
+		});
+}
+
+/**
+ * Content blocks of a transcript row's message.
+ * @param {any} row - Transcript row.
+ * @returns {any[]} Blocks (a string content becomes one text block).
+ */
+export function blocks(row) {
+	const content = row?.message?.content;
+	if (typeof content === "string") return [{ type: "text", text: content }];
+	return Array.isArray(content) ? content : [];
+}
+
+/**
+ * Lines in the Claude Code debug log that mean the API or the stream had trouble. The samples are real lines from Claude Code 2.1.357:
+ * the API error and the streaming fallback came from an upstream that answered the wrong thing, the stall warning from a server that
+ * sent a first chunk and then nothing (Claude Code asked directly, without the translator, which keeps a stream alive with its own
+ * keep-alive events). `selfTest` fails the run when a pattern no longer matches its own sample, so a changed wording cannot turn the
+ * check into one that never matches.
+ */
+export const trouble = [
+	{
+		name: "api error (retry)",
+		re: /API error \(attempt \d+\/\d+\)/,
+		sample:
+			'2026-12-23T06:39:48.210Z [ERROR] API error (attempt 1/10): 502 502 {"type":"error","error":{"type":"api_error","message":"The upstream returned a body that is not JSON"}}'
+	},
+	{
+		name: "streaming fallback",
+		re: /Error streaming, falling back to non-streaming|triggering non-streaming fallback/,
+		sample:
+			"2026-12-23T06:39:48.187Z [ERROR] Error streaming, falling back to non-streaming mode: Stream ended without receiving any events"
+	},
+	{
+		name: "stream idle (stall warning)",
+		re: /\[WARN\] \[Stall\] stream_idle|Streaming idle (warning|timeout)/,
+		sample: "2026-12-23T07:23:10.671Z [WARN] [Stall] stream_idle_partial lastChunkAgeMs=15000 bytesTotal=434 idleDeadlineMs=300000"
+	},
+	{
+		name: "stream ended without events",
+		re: /Stream completed without receiving message_start|Stream ended without receiving any events/,
+		sample: "2026-12-23T06:39:48.186Z [ERROR] Stream completed without receiving message_start event - triggering non-streaming fallback"
+	}
+];
+
+/**
+ * Check every trouble pattern against its sample line.
+ * @returns {void}
+ */
+export function selfTest() {
+	for (const pattern of trouble) {
+		if (!pattern.re.test(pattern.sample)) throw new Error(`debug-log pattern "${pattern.name}" does not match its own sample`);
+	}
+}
