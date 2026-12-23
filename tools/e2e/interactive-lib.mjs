@@ -181,6 +181,104 @@ export function parseHook(line) {
 const TAG = /\[(t\d+|g\d+|f\d+|sub-[a-z])\]/g;
 
 /**
+ * @param {unknown} value - Parsed JSON.
+ * @returns {unknown} The same value with object keys in sorted order, so equal arguments compare equal.
+ */
+function sorted(value) {
+	if (Array.isArray(value)) return value.map(sorted);
+	if (value && typeof value === "object")
+		return Object.fromEntries(
+			Object.keys(value)
+				.sort()
+				.map((key) => [key, sorted(value[key])])
+		);
+	return value;
+}
+
+/**
+ * Tool-call arguments in one canonical text (parsed and key-sorted JSON; an empty text is `{}`).
+ * @param {string} text - Arguments as streamed or given.
+ * @returns {string} Canonical form (the raw text when it is not JSON).
+ */
+const canonical = (text) => {
+	const raw = String(text ?? "").trim();
+	if (!raw) return "{}";
+	try {
+		return JSON.stringify(sorted(JSON.parse(raw)));
+	} catch {
+		return raw;
+	}
+};
+
+/**
+ * The events of a response body: the `data:` lines of a stream, or the one JSON document of a plain answer.
+ * @param {string} body - Response body.
+ * @returns {object[]} Parsed events.
+ */
+function eventsOf(body) {
+	const text = String(body ?? "").trimStart();
+	if (text.startsWith("{")) {
+		try {
+			return [JSON.parse(text)];
+		} catch {
+			return [];
+		}
+	}
+	const found = [];
+	for (const line of text.split("\n")) {
+		if (!line.startsWith("data:")) continue;
+		const data = line.slice(5).trim();
+		if (!data || data === "[DONE]") continue;
+		try {
+			found.push(JSON.parse(data));
+		} catch {
+			// a data line that is not JSON
+		}
+	}
+	return found;
+}
+
+/**
+ * The tool calls an answer carries, whichever API it is in (chat completions `tool_calls`, or Anthropic `tool_use` blocks).
+ * @param {string} body - Response body (a stream or a plain answer).
+ * @returns {{name: string, args: string}[]} Calls in the order they were made.
+ */
+export function toolCallsIn(body) {
+	const calls = new Map();
+	const add = (key, name, args) => {
+		const one = calls.get(key) ?? { name: "", args: "" };
+		if (name) one.name = name;
+		if (args) one.args += args;
+		calls.set(key, one);
+	};
+	for (const event of eventsOf(body)) {
+		for (const [at, choice] of (event.choices ?? []).entries()) {
+			for (const call of [...(choice.delta?.tool_calls ?? []), ...(choice.message?.tool_calls ?? [])])
+				add(`o${at}:${call.index ?? call.id ?? calls.size}`, call.function?.name, call.function?.arguments);
+		}
+		if (event.type === "content_block_start" && event.content_block?.type === "tool_use")
+			add(`a${event.index}`, event.content_block.name, "");
+		if (event.type === "content_block_delta" && event.delta?.type === "input_json_delta")
+			add(`a${event.index}`, "", event.delta.partial_json);
+		for (const [at, block] of (event.content ?? []).entries()) {
+			if (block?.type === "tool_use") add(`b${at}`, block.name, JSON.stringify(block.input ?? {}));
+		}
+	}
+	return [...calls.values()].map((one) => ({ name: one.name, args: canonical(one.args) }));
+}
+
+/**
+ * Whether an Anthropic stream ended properly.
+ * @param {string} body - Response body.
+ * @returns {{anthropic: boolean, error: boolean, stopped: boolean}|null} Null when the body is not an Anthropic stream.
+ */
+export function streamState(body) {
+	const text = String(body ?? "");
+	if (!/^event:\s*message_start/m.test(text)) return null;
+	return { anthropic: true, error: /^event:\s*error/m.test(text), stopped: /^event:\s*message_stop/m.test(text) };
+}
+
+/**
  * Parse a `log-proxy.mjs` line into a compact record (bodies are reduced to what the checks need).
  * @param {string} line - Line.
  * @returns {object} Record: `{ id, dir, t, ... }`.
@@ -222,7 +320,9 @@ export function parseProxy(line) {
 			bytes: entry.bytes,
 			tokens: used ? Number(used[1]) : null,
 			sawEnd: entry.saw_end,
-			closedAfterEnd: Boolean(entry.closed_after_end)
+			closedAfterEnd: Boolean(entry.closed_after_end),
+			calls: toolCallsIn(entry.body),
+			stream: streamState(entry.body)
 		};
 	}
 	return { ...record, ms: entry.ms, status: entry.status, bytes: entry.bytes, reason: entry.reason ?? entry.error, sawEnd: entry.saw_end };
@@ -252,6 +352,23 @@ export function requestsOf(items) {
  * @returns {any[]} Requests in flight.
  */
 export const inFlight = (items) => requestsOf(items).filter((request) => !request.end);
+
+/**
+ * Which upstream requests belong to each of several conversations, told apart by the whole text each one opened with (a prefix would match the
+ * requests of another conversation that opens alike).
+ * @param {string[]} openings - The first user message of each conversation.
+ * @param {any[]} requests - Upstream requests from `requestsOf`.
+ * @returns {{own: any[][], shared: any[]}} The requests of each conversation, and the ones that match more than one of them.
+ */
+export function matchOwn(openings, requests) {
+	const norm = (text) => String(text).replace(/[^A-Za-z0-9]+/g, "");
+	const own = openings.map((opening) => {
+		const whole = norm(opening);
+		return whole ? requests.filter((r) => norm(r.req.opener).includes(whole)) : [];
+	});
+	const shared = requests.filter((r) => own.filter((list) => list.includes(r)).length > 1);
+	return { own, shared };
+}
 
 /**
  * Whether any request of one group was streaming at the same moment as any request of another.

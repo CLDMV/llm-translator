@@ -27,7 +27,7 @@
  *
  * Environment: `LISTEN` (default 8101), `LISTEN_SOCKET` (also listen on this unix socket, relative to its own folder after a chdir so the path
  * stays short), `TARGET` (upstream port on 127.0.0.1, or an `http://host:port` URL; default 8100), `LOG` (log name,
- * default `upstream`), `PROXY_IGNORE_CLOSE` (fault injection: do not react to the client going away), `PROXY_FAIL` (fault injection: answer requests whose URL contains this text with a 500), `E2E_DIR`.
+ * default `upstream`), `PROXY_IGNORE_CLOSE` (fault injection: do not react to the client going away), `PROXY_FAIL` (fault injection: answer requests whose URL contains this text with a 500), `PROXY_STREAM_ERROR=<url text>=<n>` (fault injection: the n-th request whose URL contains the text gets a 200 whose stream is a start event, an `event: error` and nothing more), `E2E_DIR`.
  */
 import http from "node:http";
 import fs from "node:fs";
@@ -37,6 +37,7 @@ import { logs } from "./paths.mjs";
 fs.mkdirSync(logs, { recursive: true });
 const file = path.join(logs, `${process.env.LOG ?? "upstream"}.jsonl`);
 let count = 0;
+let streamErrorSeen = 0;
 const raw = process.env.TARGET ?? "8100";
 const target = /^\d+$/.test(raw) ? { hostname: "127.0.0.1", port: Number(raw) } : new URL(raw);
 
@@ -71,6 +72,15 @@ const handler = (req, res) => {
 			res.writeHead(500, { "content-type": "application/json" });
 			res.end(failure);
 			record({ id, dir: "res", status: 500, ms: 0, first_ms: 0, bytes: failure.length, body: failure });
+			return;
+		}
+		// PROXY_STREAM_ERROR=<text>=<n> (fault injection): a 200 whose stream carries an error event and never ends properly.
+		const [errText, errNth] = String(process.env.PROXY_STREAM_ERROR ?? "").split(/=(?=[^=]*$)/);
+		if (errText && req.url?.includes(errText) && (streamErrorSeen += 1) === Number(errNth || 1)) {
+			const broken = `event: message_start\ndata: {"type":"message_start","message":{"id":"x","type":"message","role":"assistant","content":[],"model":"m","usage":{"input_tokens":1,"output_tokens":0}}}\n\nevent: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"injected stream error"}}\n\n`;
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			res.end(broken);
+			record({ id, dir: "res", status: 200, ms: 0, first_ms: 0, bytes: broken.length, saw_end: false, body: broken });
 			return;
 		}
 		const upstream = http.request(

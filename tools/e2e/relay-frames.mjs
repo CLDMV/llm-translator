@@ -27,6 +27,7 @@ export const REND = 6; // host -> pod: the response is complete
 export const ABORT = 7; // either way: cancel this request now
 export const DENY = 8; // host -> pod: JSON { status, message }, the request was refused or failed before an answer started
 export const HELLO = 9; // host -> pod: the relay is up
+export const NOTE = 10; // host -> pod: JSON { event: "abort", id, upstream, ms }, what the host did about an ABORT (upstream: whether an upstream request was cancelled)
 
 /** Largest payload of one frame; a larger one means the stream is broken. */
 export const MAX_FRAME = 1024 * 1024;
@@ -79,4 +80,23 @@ export class FrameReader {
 			this.onFrame(type, id, payload);
 		}
 	}
+}
+
+/**
+ * Make text safe to print or log: printable ASCII only (everything else, 0x7f-0x9f included, becomes a `\xNN` or `\u{...}` escape), cut at `max`.
+ * Anything that comes from the pod goes through this before it reaches a terminal or a log.
+ * @param {unknown} value - Text.
+ * @param {number} [max] - Longest result (characters of input kept).
+ * @returns {string} Safe text.
+ */
+export function clean(value, max = 200) {
+	const text = String(value);
+	let out = "";
+	for (const char of text.slice(0, max)) {
+		const code = char.codePointAt(0);
+		if (code >= 0x20 && code <= 0x7e) out += char;
+		else if (code <= 0xff) out += `\\x${code.toString(16).padStart(2, "0")}`;
+		else out += `\\u{${code.toString(16)}}`;
+	}
+	return text.length > max ? `${out}...(${text.length} chars)` : out;
 }

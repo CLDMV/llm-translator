@@ -30,17 +30,26 @@ while [ "${1:-}" != "--" ]; do
 done
 shift
 
-# A relative CLAUDE_BIN is resolved before the cd below, and must be executable.
+# A relative CLAUDE_BIN is made absolute before the cd below (links are NOT resolved: a version manager's shim has to run as it is), and
+# must be executable. Whatever goes wrong before Claude Code starts still writes <name>.exit, so a caller that reads it finds an answer.
+fail() {
+	echo "$1" | tee "$DIR/logs/$name.err" >&2
+	echo "$2" > "$DIR/logs/$name.exit"
+	exit "$2"
+}
 claude_bin=${CLAUDE_BIN:-claude}
-case "$claude_bin" in */*) claude_bin=$(realpath -- "$claude_bin" 2>/dev/null || echo "$claude_bin") ;; esac
-if ! command -v "$claude_bin" > /dev/null 2>&1; then echo "CLAUDE_BIN \"$claude_bin\" is not an executable file or a command on PATH" >&2; exit 2; fi
+case "$claude_bin" in
+	/*) ;;
+	*/*) claude_bin=$PWD/$claude_bin ;;
+esac
+command -v "$claude_bin" > /dev/null 2>&1 || fail "CLAUDE_BIN \"$claude_bin\" is not an executable file or a command on PATH" 2
 cd "$DIR/cc-work" || exit 1
 # `env -i` drops every inherited variable (API keys, the real HOME, proxy settings); only what claude-env.mjs lists is visible, and
 # interactive.mjs takes the same list. API_TIMEOUT_MS is generous there because a CPU model needs minutes per turn.
 mapfile -d '' -t vars < <(E2E_DIR="$DIR" PORT="${PORT:-8787}" MODEL="$model" node "$HERE/claude-env.mjs")
 # claude-env.mjs failing (no node on PATH) must not start Claude Code without HOME and the base URL.
 printf '%s\n' "${vars[@]}" | grep -q '^HOME=' && printf '%s\n' "${vars[@]}" | grep -q '^ANTHROPIC_BASE_URL=' \
-	|| { echo "claude-env.mjs did not produce HOME and ANTHROPIC_BASE_URL; is node on PATH?" >&2; exit 2; }
+	|| fail "claude-env.mjs did not produce HOME and ANTHROPIC_BASE_URL; is node on PATH?" 2
 env -i "${vars[@]}" "${extra[@]}" "$claude_bin" "$@" > "$DIR/logs/$name.out" 2> "$DIR/logs/$name.err"
 code=$?
 echo "$code" > "$DIR/logs/$name.exit"

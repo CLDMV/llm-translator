@@ -25,10 +25,16 @@
  * Backpressure: when a client is slower than the stream, stdin is paused until it drains (so one slow client holds up the others), and a
  * request body is read only as fast as stdout accepts it.
  *
+ * `GET /__relay/aborts` lists what the host half reported about each abort it was sent (`{ id, upstream, ms, at }`, `at` being the time this half
+ * received it): `upstream: true` means the host cancelled a live upstream request, `false` that it did not. A check that an abort reached the
+ * model server reads this, because the pod side alone cannot tell.
+ *
+ * When the stream to the host half drops, this half answers 502 for a few seconds and then exits (non-zero), so it never keeps its port.
+ *
  * Environment: `RELAY_PORT` (required, the loopback port to listen on).
  */
 import http from "node:http";
-import { frame, FrameReader, REQ, BODY, END, RES, RBODY, REND, ABORT, DENY, HELLO, CHUNK } from "./relay-frames.mjs";
+import { frame, FrameReader, REQ, BODY, END, RES, RBODY, REND, ABORT, DENY, HELLO, NOTE, CHUNK } from "./relay-frames.mjs";
 
 const port = Number(process.env.RELAY_PORT);
 if (!port) {
@@ -44,6 +50,8 @@ let nextId = 0;
 let up = false;
 let down = false;
 let blocked = 0;
+/** What the host half said about the aborts it was sent. */
+const reports = [];
 
 const send = (type, id, payload) => process.stdout.write(frame(type, id, payload));
 
@@ -63,7 +71,22 @@ function fail(res, status, message) {
 const reader = new FrameReader((type, id, payload) => {
 	if (type === HELLO) {
 		up = true;
-		http.createServer(serve).listen(port, "127.0.0.1", () => log(`listening on 127.0.0.1:${port}`));
+		const server = http.createServer(serve);
+		server.on("error", (error) => {
+			log(`cannot listen on 127.0.0.1:${port}: ${error.code ?? error.message}`);
+			process.exit(1);
+		});
+		server.listen(port, "127.0.0.1", () => log(`listening on 127.0.0.1:${port}`));
+		return;
+	}
+	if (type === NOTE) {
+		try {
+			const note = JSON.parse(payload.toString());
+			if (note?.event === "abort" && reports.length < 1000)
+				reports.push({ id: Number(note.id), upstream: note.upstream === true, ms: Number(note.ms) || 0, at: Date.now() });
+		} catch {
+			// a note that is not JSON is ignored
+		}
 		return;
 	}
 	const entry = open.get(id);
@@ -108,6 +131,10 @@ function serve(req, res) {
 	if (req.url === "/__relay/status") {
 		res.writeHead(200, { "content-type": "application/json" });
 		return void res.end(JSON.stringify({ up: up && !down, open: open.size }));
+	}
+	if (req.url === "/__relay/aborts") {
+		res.writeHead(200, { "content-type": "application/json" });
+		return void res.end(JSON.stringify({ reports }));
 	}
 	if (down) return void fail(res, 502, "the relay stream is down");
 	const id = ++nextId;
@@ -155,5 +182,6 @@ function drop() {
 		open.delete(id);
 		fail(res, 502, "the relay stream dropped");
 	}
-	if (!up) process.exit(1);
+	// Give the clients that are told 502 a moment, then leave: a half that stays would keep its port and answer 502 forever.
+	setTimeout(() => process.exit(1), up ? 3000 : 0);
 }
