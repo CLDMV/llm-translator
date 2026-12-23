@@ -24,7 +24,7 @@ import path from "node:path";
 const lines = (name, count) =>
 	Array.from(
 		{ length: count },
-		(_, at) => `${name} line ${String(at + 1).padStart(4, "0")}: the quick brown fox jumps over the lazy dog again and again`
+		(_, at) => `${name} line ${String(at + 1).padStart(4, "0")}: tea crate number ${String(at + 1).padStart(4, "0")} is packed`
 	).join("\n") + "\n";
 
 /** Files the scratch project starts with, relative to the project folder. */
@@ -36,7 +36,9 @@ export const seedFiles = {
 	"src/readme.txt": "Helpers for the counter.\n",
 	".claude/commands/summarize.md": "Summarize $ARGUMENTS in one sentence. Read the file first.\n"
 };
-for (let at = 1; at <= 8; at += 1) seedFiles[`big-${at}.txt`] = lines(`big-${at}`, 900);
+/** Large files that grow the context. 800 lines of about 50 characters are 10 to 14 thousand tokens under a real tokenizer, well within the Read tool's limit. */
+export const bigFiles = 10;
+for (let at = 1; at <= bigFiles; at += 1) seedFiles[`big-${at}.txt`] = lines(`big-${at}`, 800);
 
 /**
  * Write the scratch project.
@@ -72,7 +74,7 @@ export const plans = {
 		steps: [{ tool: "Bash", args: { command: "ls src", description: "List src" } }],
 		final: "src holds counter.mjs, readme.txt and util.mjs."
 	},
-	t05: { steps: [{ tool: "Grep", args: { pattern: "TODO", output_mode: "files_with_matches" } }], final: "TODO.md contains the word." },
+	t05: { steps: [{ tool: "Bash", args: { command: "grep -rl TODO .", description: "Find TODO" } }], final: "TODO.md contains the word." },
 	t06: { steps: [{ tools: [read("src/util.mjs"), read("src/counter.mjs")] }], final: "Both export functions." },
 	t07: {
 		steps: [
@@ -87,7 +89,10 @@ export const plans = {
 		steps: [
 			{
 				agents: [
-					{ description: "Count mjs files", prompt: "[sub-a] Count the .mjs files in the src folder and report the number." },
+					{
+						description: "Count mjs files",
+						prompt: "[sub-a] Count the .mjs files in the src folder with a shell command and report the number."
+					},
 					{ description: "First line of notes", prompt: "[sub-b] Read notes.txt and report its first line." }
 				]
 			}
@@ -95,7 +100,7 @@ export const plans = {
 		final: "Subagent one found two .mjs files and subagent two read the first line, Project Falcon."
 	},
 	"sub-a": {
-		steps: [{ tool: "Glob", args: { pattern: "src/*.mjs" } }],
+		steps: [{ tool: "Bash", args: { command: "ls src/*.mjs | wc -l", description: "Count mjs files" } }],
 		final: { slow: { chunks: 12, ms: 500, text: "There are 2 .mjs files in src." } }
 	},
 	"sub-b": { steps: [read("notes.txt")], final: { slow: { chunks: 12, ms: 500, text: "The first line is Project Falcon." } } },
@@ -111,7 +116,7 @@ export const plans = {
 	t30: { steps: [], final: "Earlier I changed the start value in src/counter.mjs." },
 	t31: { steps: [], final: "OK" }
 };
-for (let at = 1; at <= 8; at += 1) plans[`g${at}`] = { steps: [read(`big-${at}.txt`)], final: `big-${at}.txt has 900 lines.` };
+for (let at = 1; at <= bigFiles; at += 1) plans[`g${at}`] = { steps: [read(`big-${at}.txt`)], final: `big-${at}.txt has 800 lines.` };
 for (let at = 1; at <= 12; at += 1) {
 	const id = String(at).padStart(2, "0");
 	plans[`f${id}`] = {
@@ -126,12 +131,12 @@ export const prompts = {
 	t02: "[t02] Create a file named greeting.txt that contains the single word hello.",
 	t03: "[t03] In src/counter.mjs the exported start value is 0. Change it to 10.",
 	t04: "[t04] Run `ls src` in the shell and tell me which files are in it.",
-	t05: "[t05] Search the project for the word TODO and list the files that contain it.",
+	t05: "[t05] Run `grep -rl TODO .` in the shell and list the files that contain the word TODO.",
 	t06: "[t06] Read src/util.mjs and src/counter.mjs at the same time and tell me which of them exports a function that doubles a value.",
 	t07: "[t07] Add a second line that says: second line, to greeting.txt.",
 	t08: "[t08] Reply with just the word OK.",
 	t09: "/summarize [t09] notes.txt",
-	t11: "[t11] Use the Agent tool to start two subagents at the same time. Subagent one has the label [sub-a] and counts the .mjs files in src. Subagent two has the label [sub-b] and reads notes.txt and reports its first line. Then combine both answers.",
+	t11: "[t11] Use the Agent tool to start two subagents at the same time. Subagent one has the label [sub-a] and counts the .mjs files in src with a shell command. Subagent two has the label [sub-b] and reads notes.txt and reports its first line. Then combine both answers.",
 	t13: "[t13] What did I ask you to change in src/counter.mjs earlier? Answer in one sentence.",
 	t20: "[t20] Reply with just the word OK.",
 	t21: "[t21] Write a very long and detailed essay of at least forty paragraphs about the history of tea trade, one paragraph at a time, without using any tools.",
@@ -140,7 +145,8 @@ export const prompts = {
 	t30: "[t30] What did we change in src/counter.mjs? Answer in one sentence.",
 	t31: "[t31] Reply with just the word OK."
 };
-for (let at = 1; at <= 8; at += 1) prompts[`g${at}`] = `[g${at}] Read big-${at}.txt and tell me how many lines it has.`;
+for (let at = 1; at <= bigFiles; at += 1)
+	prompts[`g${at}`] = `[g${at}] Read big-${at}.txt and quote its first line and its last line exactly, and tell me how many lines it has.`;
 for (let at = 1; at <= 12; at += 1) {
 	const id = String(at).padStart(2, "0");
 	prompts[`f${id}`] = `[f${id}] Create a file named scratch-${id}.txt that contains the text: scratch ${id}`;

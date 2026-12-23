@@ -18,6 +18,7 @@
  * events, the `log-proxy.mjs` logs), request bookkeeping (in flight, streaming overlap) and the debug-log patterns that mean trouble.
  */
 import fs from "node:fs";
+import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 /**
@@ -49,9 +50,11 @@ export async function until(test, ms, what, every = 250) {
 export class Tmux {
 	/**
 	 * @param {string} socket - Socket name (`tmux -L`).
+	 * @param {Record<string, string>} [env] - The only environment tmux and the programs in it start with.
 	 */
-	constructor(socket) {
+	constructor(socket, env = {}) {
 		this.socket = socket;
+		this.env = env;
 	}
 
 	/**
@@ -60,7 +63,8 @@ export class Tmux {
 	 * @returns {import("node:child_process").SpawnSyncReturns<string>} Result.
 	 */
 	run(...args) {
-		return spawnSync("tmux", ["-L", this.socket, ...args], { encoding: "utf8" });
+		// -f /dev/null: no user configuration is read; -u: UTF-8 whatever the locale says.
+		return spawnSync("tmux", ["-u", "-f", "/dev/null", "-L", this.socket, ...args], { encoding: "utf8", env: this.env });
 	}
 
 	/**
@@ -187,13 +191,20 @@ export function parseProxy(line) {
 	if (entry.dir === "req") {
 		const body = entry.body ?? "";
 		let messages = 0;
+		let opener = "";
 		try {
-			messages = JSON.parse(body).messages?.length ?? 0;
+			const list = JSON.parse(body).messages ?? [];
+			messages = list.length;
+			const first = list.find((message) => message.role === "user");
+			opener = (typeof first?.content === "string" ? first.content : JSON.stringify(first?.content ?? "")).slice(0, 4000);
 		} catch {
 			// not JSON (a probe)
 		}
 		return {
 			...record,
+			method: entry.method,
+			hash: crypto.createHash("sha1").update(body).digest("hex"),
+			opener,
 			url: entry.url,
 			bytes: entry.bytes ?? body.length,
 			messages,
@@ -209,10 +220,12 @@ export function parseProxy(line) {
 			ms: entry.ms,
 			first_ms: entry.first_ms,
 			bytes: entry.bytes,
-			tokens: used ? Number(used[1]) : null
+			tokens: used ? Number(used[1]) : null,
+			sawEnd: entry.saw_end,
+			closedAfterEnd: Boolean(entry.closed_after_end)
 		};
 	}
-	return { ...record, ms: entry.ms, status: entry.status, bytes: entry.bytes, reason: entry.reason ?? entry.error };
+	return { ...record, ms: entry.ms, status: entry.status, bytes: entry.bytes, reason: entry.reason ?? entry.error, sawEnd: entry.saw_end };
 }
 
 /**
@@ -226,6 +239,7 @@ export function requestsOf(items) {
 		const request = map.get(item.id) ?? { id: item.id };
 		if (item.dir === "req") request.req = item;
 		else if (item.dir === "first") request.first = item;
+		else if (item.dir === "content") request.content = item;
 		else request.end ??= item;
 		map.set(item.id, request);
 	}
@@ -238,6 +252,23 @@ export function requestsOf(items) {
  * @returns {any[]} Requests in flight.
  */
 export const inFlight = (items) => requestsOf(items).filter((request) => !request.end);
+
+/**
+ * Whether any request of one group was streaming at the same moment as any request of another.
+ * @param {any[]} left - Requests (from `requestsOf`).
+ * @param {any[]} right - Requests.
+ * @returns {boolean} True when two streams overlapped.
+ */
+export function overlapBetween(left, right) {
+	const span = (request) => [request.first?.t ?? Infinity, request.end?.t ?? Infinity];
+	return left.some((a) =>
+		right.some((b) => {
+			const [as, ae] = span(a);
+			const [bs, be] = span(b);
+			return Math.max(as, bs) < Math.min(ae, be);
+		})
+	);
+}
 
 /**
  * The most requests that were streaming (first byte to end) at the same moment within a window.
@@ -295,12 +326,17 @@ export function blocks(row) {
 	return Array.isArray(content) ? content : [];
 }
 
+/** The Claude Code version the debug-log samples were captured from. */
+export const patternsFrom = "2.1.357";
+
 /**
  * Lines in the Claude Code debug log that mean the API or the stream had trouble. The samples are real lines from Claude Code 2.1.357:
  * the API error and the streaming fallback came from an upstream that answered the wrong thing, the stall warning from a server that
  * sent a first chunk and then nothing (Claude Code asked directly, without the translator, which keeps a stream alive with its own
  * keep-alive events). `selfTest` fails the run when a pattern no longer matches its own sample, so a changed wording cannot turn the
- * check into one that never matches.
+ * check into one that never matches. That is all the self-test proves: it compares each pattern with the sample next to it, not with whatever
+ * a newer Claude Code prints, so `interactive.mjs` also warns when Claude Code is not the version the samples came from
+ * (`patternsFrom`), and checks the requests themselves (status codes, repeated bodies) in a way that does not depend on any wording.
  */
 export const trouble = [
 	{

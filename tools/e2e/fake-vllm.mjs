@@ -26,17 +26,19 @@
  * Environment: `FAKE_PORT` (default 8102), `FAKE_DELAY_MS` (delay before every chat answer, used to reproduce the stream
  * watchdog), `FAKE_BYTES_PER_TOKEN` (default 4), `FAKE_FAULT` (comma list of faults used to prove the interactive checks can fail:
  * `500@<tag>` answers the first request (with tools) of a tag with HTTP 500 and `500@<tag>=<n>` the first n (other faults without `=` apply to every request), `nosummary` fails every summary request,
- * `stall@<tag>` sends the first chunk and then nothing, `tokenize` fails `/tokenize` with 500, `serialize` answers one chat request at a time), `FAKE_VERSION` (the version `/version`
+ * `stall@<tag>` sends the first chunk and then nothing, `tokenize` fails `/tokenize` with 500, `serialize` answers one chat request at a time, `holdopen` keeps a stream open for 3 s after its end marker, `notool@<tag>` answers a tag without its tool calls), `FAKE_WORK` (project folder for the tool calls, default `E2E_DIR/cc-work`), `FAKE_REASONING` (`<chunks>:<ms>`: a thinking model, reasoning streams before the content of slow answers), `FAKE_VERSION` (the version `/version`
  * reports, default 0.32.0; a development version such as `0.1.dev21830` makes the translator convert to Chat Completions, as it does for the
  * GPU vLLM the real runs use), `E2E_DIR` (see paths.mjs).
  */
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { work, logs } from "./paths.mjs";
+import { work as defaultWork, logs } from "./paths.mjs";
 import { plans } from "./interactive-script.mjs";
 
 const port = Number(process.env.FAKE_PORT ?? 8102);
+// FAKE_WORK: the project folder the tool calls point at, when the harness that drives this fake runs somewhere else (behind a relay).
+const work = process.env.FAKE_WORK ?? defaultWork;
 const model = "qwen3-1.7b";
 const bytesPerToken = Number(process.env.FAKE_BYTES_PER_TOKEN ?? 4);
 const faults = String(process.env.FAKE_FAULT ?? "")
@@ -80,12 +82,14 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * @returns {Promise<void>}
  */
 async function sse(res, chunks, pause = 0) {
-	res.writeHead(200, { "content-type": "text/event-stream" });
+	if (!res.headersSent) res.writeHead(200, { "content-type": "text/event-stream" });
 	for (const chunk of chunks) {
 		if (res.destroyed) return;
 		res.write(`data: ${typeof chunk === "string" ? chunk : JSON.stringify(chunk)}\n\n`);
 		if (pause) await wait(pause);
 	}
+	// FAKE_FAULT=holdopen: the end marker is out but the connection stays open for a while, as a server that lingers after [DONE].
+	if (faults.some((fault) => fault.kind === "holdopen")) await wait(3000);
 	res.end();
 }
 
@@ -155,13 +159,33 @@ async function call(res, calls, bytes) {
  */
 async function say(res, answer, bytes) {
 	const slow = typeof answer === "object" ? answer.slow : null;
+	let headWritten = false;
 	const parts = slow
 		? Array.from({ length: slow.chunks }, (_, at) =>
 				slow.text ? (at === 0 ? slow.text : " ") : `Paragraph ${at + 1} of the essay on tea. `
 			)
 		: [answer];
+	// FAKE_REASONING=<chunks>:<ms> (a thinking model): reasoning streams first, with the pause per chunk on slow answers, then the content.
+	const [thinkChunks, thinkMs] = String(process.env.FAKE_REASONING ?? "")
+		.split(":")
+		.map(Number);
+	const thinking = thinkChunks
+		? Array.from({ length: slow ? thinkChunks : 1 }, (_, at) => chunk({ reasoning: `Thinking about the answer, part ${at + 1}. ` }))
+		: [];
+	if (slow && thinking.length) {
+		res.writeHead(200, { "content-type": "text/event-stream" });
+		res.write(`data: ${JSON.stringify(chunk({ role: "assistant", content: "" }))}\n\n`);
+		for (const piece of thinking) {
+			if (res.destroyed) return;
+			res.write(`data: ${JSON.stringify(piece)}\n\n`);
+			await wait(thinkMs || 0);
+		}
+		thinking.length = 0;
+		headWritten = true;
+	}
 	const chunks = [
-		chunk({ role: "assistant", content: "" }),
+		...(headWritten ? [] : [chunk({ role: "assistant", content: "" })]),
+		...thinking,
 		...parts.map((content) => chunk({ content })),
 		chunk({}, "stop"),
 		usage(bytes, parts.join("").length),
@@ -232,7 +256,7 @@ async function handle(req, res, parts) {
 	for (const fault of faults) {
 		const hit =
 			(fault.kind === "nosummary" && summary) ||
-			(["500", "stall"].includes(fault.kind) && fault.tag === tag && rounds === 0 && !summary && tools.length > 0);
+			(["500", "stall", "notool"].includes(fault.kind) && fault.tag === tag && rounds === 0 && !summary && tools.length > 0);
 		if (!hit || fault.left <= 0) continue;
 		fault.left -= 1;
 		record({ event: "fault", id, kind: fault.kind, tag });
@@ -241,6 +265,8 @@ async function handle(req, res, parts) {
 			res.write(`data: ${JSON.stringify(chunk({ role: "assistant", content: "" }))}\n\n`);
 			return;
 		}
+		// notool@<tag>: the model "does not do it": the final answer with no tool call.
+		if (fault.kind === "notool") return say(res, plans[tag]?.final ?? "OK", raw.length);
 		return json({ error: { message: `injected fault for ${tag ?? "summary"}`, type: "InternalServerError", code: 500 } }, 500);
 	}
 
