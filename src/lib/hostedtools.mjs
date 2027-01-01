@@ -773,7 +773,8 @@ async function* streaming({ first, ask, plan, state, finish, prefix }) {
 	let sum;
 	let base = {};
 	const extra = [];
-	let iterator;
+	// Taken before the first yield, so that a stream closed at the prefix items still closes the round.
+	let iterator = first.stream[Symbol.asyncIterator]();
 	// What ends the stream, sent after the loop so that nothing follows the last chunk (a consumer may stop reading at `[DONE]`).
 	let tail;
 	try {

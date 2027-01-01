@@ -7,7 +7,8 @@
  * `send` throws (for example when the caller aborted). The report is `{ input_tokens, output_tokens, cache_read_input_tokens,
  * cache_creation_input_tokens, reported, complete, reason, model, requested, upstream, front, stream }`: token fields are numbers or
  * `null` (never 0 for unknown), `reported` is false when the upstream carried no usage, `complete` is true only for a reply that finished
- * normally and `reason` is `"done"`, `"aborted"`, `"error"` or `"upstream_error"`. A stream that ends early reports the usage seen so far.
+ * normally and `reason` is `"done"`, `"aborted"`, `"error"` or `"upstream_error"`. A stream that ends early reports the usage seen so far. A stream the consumer returns
+ * early is `"done"` when its end marker had been read and nothing failed, `"error"` when a failure had been read, and `"aborted"` otherwise.
  *
  * When a converted reply's upstream did not report a side of the usage (input or output; all zero counts as not reported), the
  * client-protocol reply carries an estimate for that side instead of zero: the server tokenizer's count when the driver has one (not

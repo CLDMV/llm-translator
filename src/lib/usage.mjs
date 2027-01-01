@@ -236,7 +236,8 @@ export function meter(meta, onUsage, warn) {
 		},
 		/**
 		 * Wrap a client event stream: every event passes through unchanged, the report is delivered when the stream ends, throws or
-		 * is returned early.
+		 * is returned early. A stream returned early is reported as `done` when its terminal marker had passed without a failure, as `error`
+		 * when a failure had passed, and otherwise as `aborted`.
 		 * @param {AsyncIterable<any>} source - Client events.
 		 * @param {AbortSignal} [signal] - The request's abort signal.
 		 * @param {boolean} [hide] - Drop the final usage-only chunk from what the consumer sees (it is still metered).
@@ -280,7 +281,8 @@ export function meter(meta, onUsage, warn) {
 					}
 				},
 				async return(value) {
-					finish("aborted");
+					// A consumer that stops after the end marker or after a failure has not aborted anything.
+					finish(terminal ? "done" : failed ? "error" : "aborted");
 					return inner.return ? inner.return(value) : { done: true, value };
 				},
 				async throw(cause) {

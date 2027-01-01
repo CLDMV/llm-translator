@@ -380,18 +380,24 @@ async function* converted(source, state, settings) {
  */
 export async function* stream(source, state, settings) {
 	const iterator = messages(source)[Symbol.asyncIterator]();
-	const first = /** @type {any} */ (await iterator.next());
-	/**
-	 * The messages again, from the one that was read to see what kind of stream this is.
-	 * @returns {AsyncGenerator<any>} Messages.
-	 */
-	async function* again() {
-		if (!first.done) yield first.value;
-		for (let step = await iterator.next(); !step.done; step = await iterator.next()) yield step.value;
+	try {
+		const first = /** @type {any} */ (await iterator.next());
+		/**
+		 * The messages again, from the one that was read to see what kind of stream this is.
+		 * @returns {AsyncGenerator<any>} Messages.
+		 */
+		async function* again() {
+			if (!first.done) yield first.value;
+			for (let step = await iterator.next(); !step.done; step = await iterator.next()) yield step.value;
+		}
+		if (!first.done && first.value.data?.llmt_event !== undefined) {
+			for await (const { data } of again())
+				if (data?.llmt_event !== undefined) yield { event: data.llmt_event.type, data: data.llmt_event };
+			return;
+		}
+		yield* converted(again(), state, settings);
+	} finally {
+		// The source is closed however this stream ends, so that its usage report settles: `again` holds it by hand and does not.
+		await iterator.return();
 	}
-	if (!first.done && first.value.data?.llmt_event !== undefined) {
-		for await (const { data } of again()) if (data?.llmt_event !== undefined) yield { event: data.llmt_event.type, data: data.llmt_event };
-		return;
-	}
-	yield* converted(again(), state, settings);
 }

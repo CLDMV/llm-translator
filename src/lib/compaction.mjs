@@ -66,10 +66,15 @@ function prefixed(reply, item) {
 	return {
 		...reply,
 		stream: (async function* () {
-			yield { data: { choices: [], llmt_items: [item] } };
-			// The sentinel is held back and sent at the end, after the upstream's stream has been read to its end, so its usage report settles.
-			for await (const message of source) if (message.data !== "[DONE]") yield message;
-			yield { data: "[DONE]" };
+			try {
+				yield { data: { choices: [], llmt_items: [item] } };
+				// The sentinel is held back and sent at the end, after the upstream's stream has been read to its end, so its usage report settles.
+				for await (const message of source) if (message.data !== "[DONE]") yield message;
+				yield { data: "[DONE]" };
+			} finally {
+				// A stream closed at the item never entered the loop that would close the upstream's.
+				await source[Symbol.asyncIterator]().return();
+			}
 		})()
 	};
 }
