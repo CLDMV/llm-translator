@@ -24,7 +24,7 @@
 
 import { fileURLToPath } from "node:url";
 import slothlet from "@cldmv/slothlet";
-import { normalize } from "./lib/config.mjs";
+import { normalize, unknown } from "./lib/config.mjs";
 import { load } from "./lib/pdf.mjs";
 import { transport } from "./lib/transport.mjs";
 import { create, open } from "./lib/events.mjs";
@@ -74,6 +74,7 @@ export async function createTranslator(config) {
 		front: undefined
 	};
 	open(state.events, normalized.logs);
+	for (const { key, message } of unknown(config)) warn(normalized, state, message, { kind: "config", key });
 	const pdf = await load();
 	if (pdf.errors.canvas) {
 		warn(
