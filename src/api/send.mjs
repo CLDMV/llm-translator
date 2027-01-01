@@ -523,8 +523,11 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 		 * @returns {void}
 		 */
 		const lost = (failure) => {
+			// The upstream answered 200, so a failure with no message of its own must not be worded as an HTTP status.
 			const reason =
-				failure === undefined ? "the stream ended without its end marker" : String(parseError(failure, 502).message).trim().slice(0, 500);
+				failure === undefined
+					? "the stream ended without its end marker"
+					: parseError(failure, 502, "").message.trim().slice(0, 500) || "the upstream gave no reason";
 			announce({
 				type: "error",
 				kind: "stream",

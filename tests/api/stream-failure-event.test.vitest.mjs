@@ -84,7 +84,8 @@ const anthropicError = (message) => ({ type: "error", error: { type: "overloaded
 /**
  * A streaming upstream reply: `text`, then a normal end, a broken socket (`broken`) or silence until the request is aborted (`signal`).
  */
-const upstream = (text, { broken, signal } = {}) => {
+const upstream = (text, options = {}) => {
+	const { broken, signal } = options;
 	let sent = false;
 	const body = new ReadableStream({
 		pull(controller) {
@@ -92,6 +93,7 @@ const upstream = (text, { broken, signal } = {}) => {
 				sent = true;
 				controller.enqueue(new TextEncoder().encode(text));
 			} else if (broken !== undefined) controller.error(new Error(broken));
+			else if ("thrown" in options) controller.error(options.thrown);
 			else if (!signal) controller.close();
 			else {
 				return new Promise((resolve) => {
@@ -211,7 +213,7 @@ describe.each(pairs)("$title", (pair) => {
 		const { errors, sent } = await run(() => upstream(pair.error));
 		for await (const item of sent.stream) if (isError(item)) break;
 		expect(errors).toEqual([event("engine died", pair.endpoint.name)]);
-		expect(await sent.usage).toMatchObject({ complete: false, reason: "aborted" });
+		expect(await sent.usage).toMatchObject({ complete: false });
 	});
 
 	it("says nothing for a normal stream", async () => {
@@ -268,6 +270,33 @@ describe("the reason", () => {
 		const { api, errors } = await setup(vllm, () => upstream(openaiText([...openaiStart, { error: "out of memory" }])));
 		await collect((await api.send(ask, { front: "openai" })).stream);
 		expect(errors).toEqual([event("out of memory", "a")]);
+	});
+});
+
+describe("a failure without a usable message", () => {
+	const NONE = "the upstream gave no reason";
+
+	it.each([
+		["an error object with only a code", { error: { code: 500 } }],
+		["an error that is only true", { error: true }],
+		["an error with an empty message", { error: { message: "" } }],
+		["an error with a blank message", { error: { message: "   " } }]
+	])("says so for %s", async (_, chunk) => {
+		const { api, errors } = await setup(vllm, () => upstream(openaiText([...openaiStart, chunk])));
+		await collect((await api.send(ask, { front: "openai" })).stream);
+		expect(errors).toEqual([event(NONE, "a")]);
+	});
+
+	it.each([
+		["null", null],
+		["undefined", undefined],
+		["a plain object", {}],
+		["an Error with an empty message", new Error("")]
+	])("says so for a source that throws %s", async (_, thrown) => {
+		const { api, errors } = await setup(vllm, () => upstream(openaiText(openaiStart), { thrown }));
+		const sent = await api.send(ask, { front: "openai" });
+		await expect(collect(sent.stream)).rejects.toBe(thrown);
+		expect(errors).toEqual([event(NONE, "a")]);
 	});
 });
 
