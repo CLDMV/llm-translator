@@ -517,7 +517,25 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 					input: () => input(upstream),
 					report: (counts) => meter.estimate(counts)
 				});
-		return { status: 200, headers: SSE_HEADERS, stream: recorder.events(meter.track(client, options.signal, hide)) };
+		/**
+		 * Announce a failure of the stream after it started (the meter decides what is one).
+		 * @param {any} [failure] - Error body of the failure, or nothing for a stream that ended without its end marker.
+		 * @returns {void}
+		 */
+		const lost = (failure) => {
+			const reason =
+				failure === undefined ? "the stream ended without its end marker" : String(parseError(failure, 502).message).trim().slice(0, 500);
+			announce({
+				type: "error",
+				kind: "stream",
+				level: "error",
+				message: `Upstream ${upstream.upstream} failed after the stream started: ${reason}`,
+				endpoint: upstream.upstream,
+				model: upstream.body.model,
+				reason
+			});
+		};
+		return { status: 200, headers: SSE_HEADERS, stream: recorder.events(meter.track(client, options.signal, hide, lost)) };
 	}
 	const parsed = await parse(result);
 	recorder.reply(result.status, headers, parsed);

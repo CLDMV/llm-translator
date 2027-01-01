@@ -63,11 +63,11 @@ A json_object fallback, for instance, fires `fallback`, then `warning`, then `lo
 
 General events:
 
-| Event     | Fires for                                                                                                                     |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `log`     | Every event, whatever its level.                                                                                              |
-| `warning` | Every event with level `warn`: everything that printed a console warning before, plus the new warnings.                       |
-| `error`   | Real failures only: a caught exception, an upstream 5xx, a transport error, a body that is not JSON, or a server route error. |
+| Event     | Fires for                                                                                                                                                            |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `log`     | Every event, whatever its level.                                                                                                                                     |
+| `warning` | Every event with level `warn`: everything that printed a console warning before, plus the new warnings.                                                              |
+| `error`   | Real failures only: a caught exception, an upstream 5xx, a transport error, a body that is not JSON, a stream that failed after it started, or a server route error. |
 
 Specific events (each also fires the general ones that fit its level):
 
@@ -95,6 +95,7 @@ Specific events (each also fires the general ones that fit its level):
 | `error`      | `upstream`                                                                                                | error | `endpoint`, `model`, `status`                                      | The upstream answered with a 5xx (or a body that is not JSON, reported as 502).                                                                                                                                                                                                                                                                                            |
 | `error`      | `transport`                                                                                               | error | `endpoint`, `model`                                                | The upstream could not be reached or timed out.                                                                                                                                                                                                                                                                                                                            |
 | `error`      | `exception`                                                                                               | error |                                                                    | An exception that is not a translator error escaped `send`. An abort by the caller is not reported.                                                                                                                                                                                                                                                                        |
+| `error`      | `stream`                                                                                                  | error | `endpoint`, `model`, `reason`                                      | A started stream failed: an in-band error, no end marker, or reading it threw. Once per upstream request; not for a client abort or a consumer that stops reading. `reason` is the upstream's or converter's message. A server stream that throws also fires `route`.                                                                                                      |
 | `error`      | `route`                                                                                                   | error | `status` (for the error handler)                                   | The server hit an unexpected error: a route error, an `authorize` hook that threw, or a stream that broke after it was committed.                                                                                                                                                                                                                                          |
 
 An upstream 5xx that is followed by a failover fires an `error` for the failure and a `failover` for the move.
