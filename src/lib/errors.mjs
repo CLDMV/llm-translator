@@ -59,6 +59,38 @@ export class TranslatorError extends Error {
 	}
 }
 
+/** The message of a failed stream whose thrown value has none. */
+export const STREAM_FAILED = "Upstream stream failed";
+
+/**
+ * A property of any value, `undefined` when there is none or reading it throws.
+ * @param {any} value - Anything.
+ * @param {string} name - Property name.
+ * @returns {unknown} The property.
+ */
+function property(value, name) {
+	try {
+		return value?.[name];
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * The `{ type, message }` of anything a stream can throw: a source may throw `null`, a string or any other value. Never throws.
+ * @param {unknown} error - Whatever was thrown.
+ * @returns {{ type: string, message: string }} The value's `type` when it is a string, else `api_error`; its `message` when that is a non-empty
+ * string, else the value itself when it is one, else {@link STREAM_FAILED}.
+ */
+export function thrown(error) {
+	const type = property(error, "type");
+	const message = [property(error, "message"), error].find((text) => typeof text === "string" && text !== "");
+	return {
+		type: typeof type === "string" ? type : "api_error",
+		message: /** @type {string} */ (message ?? STREAM_FAILED)
+	};
+}
+
 /**
  * Anthropic error type for an HTTP status.
  * @param {number} status - HTTP status code.

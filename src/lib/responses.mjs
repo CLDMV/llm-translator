@@ -18,6 +18,7 @@
  * @module @cldmv/llm-translator/lib/responses
  */
 import { randomBytes } from "node:crypto";
+import { STREAM_FAILED } from "./errors.mjs";
 
 /** Marks an `encrypted_content` value written by this translator. */
 const CARRY = "llmt-rs1:";
@@ -151,5 +152,5 @@ export function envelope(state, parts) {
  */
 export function failureOf(error) {
 	const code = typeof error?.code === "string" ? error.code : "server_error";
-	return { code, message: String(error?.message ?? "Upstream stream failed") };
+	return { code, message: String(error?.message ?? STREAM_FAILED) };
 }
