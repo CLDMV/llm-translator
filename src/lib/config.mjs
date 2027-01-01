@@ -177,7 +177,7 @@ export function unknown(config) {
 		.filter((key) => !KEYS.has(key) && config[key] !== undefined)
 		.map((key) => {
 			const hint = Object.hasOwn(DEFAULTS, key) ? ': it is a setting, so put it under "settings"' : "";
-			return { key, message: `Unknown config key "${key}" is ignored${hint}` };
+			return { key, message: `Unknown config key ${JSON.stringify(key)} is ignored${hint}` };
 		});
 }
 

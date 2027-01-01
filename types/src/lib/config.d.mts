@@ -7,6 +7,15 @@
  */
 export function endpoint(entry: string | UpstreamConfig, index: number, globalSettings?: any): any;
 /**
+ * The top-level keys of a config that nothing reads, with the warning text for each. A key set to `undefined` counts as absent.
+ * @param {any} config - Raw config passed to `createTranslator`.
+ * @returns {{key: string, message: string}[]} One entry per unknown key.
+ */
+export function unknown(config: any): {
+    key: string;
+    message: string;
+}[];
+/**
  * Validate and normalize the translator config.
  * @param {any} [config] - Raw config passed to `createTranslator`.
  * @returns {any} Normalized config (a fresh any; the input is not mutated).

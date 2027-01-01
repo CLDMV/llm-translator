@@ -55,6 +55,14 @@ describe("unknown top-level config keys", () => {
 		}
 	});
 
+	it("escapes control characters of a key in the message and on the console", async () => {
+		const key = "a\nb\u001b[31m";
+		const { seen } = await start({ [key]: 1, logs: true });
+		const message = 'Unknown config key "a\\nb\\u001b[31m" is ignored';
+		expect(seen.map((event) => [event.key, event.message])).toEqual([[key, message]]);
+		expect(warned.mock.calls).toEqual([[`[llm-translator] ${message}`]]);
+	});
+
 	it("emits one event for each of several keys", async () => {
 		const { seen } = await start({ foo: 1, deferredTools: false, bar: null });
 		expect(seen.map((event) => event.message)).toEqual([plain("foo"), misplaced, plain("bar")]);
