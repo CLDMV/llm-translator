@@ -465,8 +465,11 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 					next = await request(body, { ...ask, endpoint: names[++turn], hold: true });
 				} catch (cause) {
 					if (!(cause instanceof TranslatorError) || cause.code !== "endpoint_not_in_pool") {
-						// The next request cannot be built: this error is the caller's, and the failed attempt is closed first.
-						await abandon();
+						// The next request cannot be built: this error is the caller's. The failed attempt is still recorded and closed, but it is not
+						// waited for: a 5xx body read for the record can be slow or never end, and the error must not wait for it. Nothing `abandon`
+						// reads (`result`, `failure`, `upstream`, `tried`) changes after this, because the throw leaves the loop, and `allSettled`
+						// keeps a failure of it to itself.
+						void Promise.allSettled([abandon()]);
 						throw cause;
 					}
 				}
