@@ -154,8 +154,9 @@ function contentOf(kind, item) {
 export function wants(c, body, options) {
 	if (!body || typeof body !== "object" || Array.isArray(body)) return null;
 	const marked = Array.isArray(body.tools) ? body.tools.filter(hostedMark) : [];
-	const replays = Array.isArray(body.messages) ? body.messages.filter(replayMark) : [];
-	if (marked.length === 0 && replays.length === 0 && !(Array.isArray(body.messages) && body.messages.some(nativeMark))) return null;
+	const messages = Array.isArray(body.messages) ? body.messages : [];
+	const replays = messages.filter(replayMark);
+	if (marked.length === 0 && replays.length === 0 && !messages.some(nativeMark)) return null;
 	// An upstream on the Responses API set to `hostedTools: "native"` gets the tools and items as they are, so the runner steps aside.
 	if (nativeRoute(c, body, options)) return null;
 	refuse(body, false);
@@ -192,9 +193,7 @@ export function wants(c, body, options) {
 		}
 	}
 	const servers = marked.filter((tool) => tool.llmt_hosted.kind === "mcp");
-	const items = (Array.isArray(body.messages) ? body.messages : []).filter(
-		(message) => nativeMark(message) && mcpItem(message.llmt_native.item)
-	);
+	const items = messages.filter((message) => nativeMark(message) && mcpItem(message.llmt_native.item));
 	const mcp = servers.length > 0 || items.length > 0 ? mcptools.plan(servers, items, own.mcp ?? global.mcp) : undefined;
 	for (const server of servers) hosted.set(server, []);
 	return { executors, maxRounds: own.maxRounds ?? global.maxRounds ?? ROUNDS, tools, hosted, loaded: searching ? loaded : null, mcp };
