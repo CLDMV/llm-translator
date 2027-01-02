@@ -122,27 +122,29 @@ export function plain(source) {
  * Perform a request and parse the JSON body. Never throws: network failures and non-JSON bodies are reported in the result.
  * @param {Function} transport - fetch-compatible function.
  * @param {string} url - Absolute URL.
- * @param {any} [options] - `{ method, headers, body, signal, timeout }`.
+ * @param {any} [options] - `{ method, headers, body, signal, timeout, written }` (`written` is called with the JSON text of `body` just before it is sent).
  * @returns {Promise<{ok: boolean, status: number, body: any, headers?: Record<string,string>, error?: Error}>} Outcome (`headers` only when a response arrived).
  */
 export async function json(transport, url, options = {}) {
-	const { timeout, signal, body, ...rest } = options;
+	const { timeout, signal, body, written, ...rest } = options;
 	const signals = [];
 	if (signal) signals.push(signal);
 	if (timeout > 0) signals.push(AbortSignal.timeout(timeout));
 	try {
+		const text = body === undefined ? undefined : JSON.stringify(body);
+		written?.(text);
 		const res = await transport(url, {
 			...rest,
 			redirect: "error",
-			body: body === undefined ? undefined : JSON.stringify(body),
+			body: text,
 			signal: signals.length > 1 ? AbortSignal.any(signals) : signals[0]
 		});
-		const text = await res.text();
+		const reply = await res.text();
 		let parsed = null;
 		try {
-			parsed = JSON.parse(text);
+			parsed = JSON.parse(reply);
 		} catch {
-			parsed = text === "" ? null : text;
+			parsed = reply === "" ? null : reply;
 		}
 		return { ok: res.ok, status: res.status, body: parsed, headers: plain(res.headers) };
 	} catch (error) {

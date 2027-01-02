@@ -27,7 +27,7 @@ import { meter as createMeter, normalize } from "../lib/usage.mjs";
 import { capture } from "../lib/capture.mjs";
 import { estimate, bodyLength, output, patch, stream as estimating } from "../lib/estimate.mjs";
 import { warn } from "../lib/warn.mjs";
-import { start as record } from "../lib/record.mjs";
+import { start as record, take } from "../lib/record.mjs";
 import { emit } from "../lib/events.mjs";
 import { MISSING } from "../lib/responses-upstream.mjs";
 import { MESSAGES, RESPONSES, CONVERSE, remember } from "../lib/protocol.mjs";
@@ -157,6 +157,8 @@ export async function send(body, options = {}) {
  * @returns {Promise<any>} Client-protocol reply.
  */
 async function round({ transport, textOnly, jsonInstruction, request, response, stream, error, captured }, body, options, meter) {
+	// The client body as it is at the call, for the capture records of every attempt: taken before anything is awaited.
+	const taken = take(captured.config, body);
 	const ask = {
 		front: options.front,
 		wire: options.wire,
@@ -377,7 +379,9 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 	 */
 	const begin = (headers) => {
 		const recorder = record(captured, {
-			body,
+			client: taken,
+			// The text the attempt sent; an attempt answered without a request has none yet.
+			upstream: take(captured.config, upstream.body, upstream.text),
 			sent: upstream,
 			front: meter.meta.front,
 			requested: meter.meta.requested,
@@ -618,10 +622,12 @@ async function call(transport, upstream, signal, limits = null) {
 		}, limits.headersTimeout);
 	}
 	try {
+		// Kept on the request for its capture record: what was sent, whatever happens to the objects afterwards.
+		upstream.text = JSON.stringify(upstream.body);
 		return await transport(upstream.url, {
 			method: upstream.method,
 			headers: upstream.headers,
-			body: JSON.stringify(upstream.body),
+			body: upstream.text,
 			signal: guarded,
 			redirect: "error",
 			...(limits && limits.connectTimeout > 0 ? { connectTimeout: limits.connectTimeout } : {})
