@@ -809,3 +809,72 @@ it("treats a code that cannot be read as no code in the code execution and serve
 	});
 	expect(said[0]).toMatchObject({ kind: "unavailable", message: "web_search failed: broke" });
 });
+
+/** A streaming reply that sends `frames` and then throws `value`, or ends when there is nothing to throw. */
+const streaming = (frames, failure) => () => {
+	let sent = false;
+	const body = new ReadableStream({
+		pull(controller) {
+			if (!sent) {
+				sent = true;
+				controller.enqueue(new TextEncoder().encode(frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join("")));
+			} else if (failure) controller.error(failure.value);
+			else controller.close();
+		}
+	});
+	return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+};
+const delta = { id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta: { content: "Hi" } }] };
+
+describe.each(["anthropic", "openai"])("a stream that fails after it started, on the %s front", (front) => {
+	// The Anthropic front converts the stream and words the failure in its own error event, which is then what the `stream` event reads.
+	const unworded = front === "anthropic" ? "Upstream stream failed" : "the upstream gave no reason";
+	const fail = async (reply) => {
+		const { api } = await farm({ a: reply }, { front });
+		const seen = watch(api);
+		const reports = [];
+		const sent = await api.send({ ...hello, stream: true }, { onUsage: (report) => reports.push(report) });
+		const out = [];
+		let raised;
+		let failed = false;
+		try {
+			for await (const item of sent.stream) out.push(item);
+		} catch (error) {
+			failed = true;
+			raised = error;
+		}
+		await sent.usage;
+		return { out, failed, raised, reports, events: seen.filter((event) => event.kind === "stream"), api };
+	};
+
+	it.each([
+		["null", null, null],
+		["undefined", undefined, null],
+		["an empty string", "", null],
+		["a string", "socket closed", "socket closed"],
+		["a number", 42, "42"],
+		["a plain object", { detail: "gone" }, null],
+		["an object with only a code", { code: "ECONNRESET" }, "ECONNRESET"],
+		["a value whose getters throw", hostile(), null],
+		["an Error with an empty message", new Error(""), null],
+		["an Error", new Error("boom"), "boom"]
+	])("reports %s with its reason, once, with one usage report", async (_name, value, worded) => {
+		const reason = worded ?? unworded;
+		const { out, failed, raised, reports, events, api } = await fail(streaming([delta], { value }));
+		expect(events).toHaveLength(1);
+		expect(events[0]).toMatchObject({ reason, message: `Upstream a failed after the stream started: ${reason}` });
+		expect(reports).toHaveLength(1);
+		expect(reports[0]).toMatchObject({ reason: "error", complete: false });
+		await vi.waitFor(() => expect(api.endpoint.status().endpoints[0].inflight).toBe(0), { timeout: 5000, interval: 5 });
+		// The converted stream ends with an error event; a passed-through one throws what the source threw, and nothing else.
+		if (failed) expect(Object.is(raised, value)).toBe(true);
+		else expect(out.at(-1)).toMatchObject({ event: "error" });
+		expect(JSON.stringify(out)).not.toContain("secret");
+	});
+
+	it("keeps reading the reason of an error payload the upstream sent", async () => {
+		const { events, reports } = await fail(streaming([delta, { error: { message: "engine died" } }]));
+		expect(events.map((event) => event.reason)).toEqual(["engine died"]);
+		expect(reports).toHaveLength(1);
+	});
+});
