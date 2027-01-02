@@ -103,7 +103,7 @@ Result, December 2026: every scenario above passes with Claude Code 2.1.353 agai
 | `deferredTools: "drop"`                          | `ToolSearch` and every deferred tool withheld; the model could not reach `NotebookEdit` and said so in text.                                                                                                                                               |
 | `ENABLE_TOOL_SEARCH=false`                       | All 21 tools inline, `NotebookEdit` called directly.                                                                                                                                                                                                       |
 
-The tool-search runs used the same prompt each time (insert a markdown cell with `NotebookEdit`, no `Write`, `Edit` or `Bash`), in a fresh copy of a one-cell notebook. Settings go under `settings` in a `--config` file; a top-level `deferredTools` key is ignored without a warning ([#250](https://github.com/CLDMV/llm-translator/issues/250)).
+The tool-search runs used the same prompt each time (insert a markdown cell with `NotebookEdit`, no `Write`, `Edit` or `Bash`), in a fresh copy of a one-cell notebook. Settings go under `settings` in a `--config` file; a top-level `deferredTools` key is ignored, with a `warning` event of kind `config`.
 
 ## Untested paths
 
