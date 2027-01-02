@@ -133,6 +133,8 @@ Flags win over environment variables, which win over the config file. The config
 }
 ```
 
+A top-level key the translator does not know is ignored, with a `warning` event of kind `config` (see [events.md](events.md)). Converter settings such as `deferredTools` go under `settings`.
+
 The process runs until SIGINT or SIGTERM, then closes the server and the translator.
 
 ### Aliases that pin settings
