@@ -1,4 +1,21 @@
 /**
+ * A property of any value, `undefined` when there is none or reading it throws.
+ * @param {any} value - Anything.
+ * @param {string} name - Property name.
+ * @returns {unknown} The property.
+ */
+export function property(value: any, name: string): unknown;
+/**
+ * The `{ type, message }` of anything a stream can throw: a source may throw `null`, a string or any other value. Never throws.
+ * @param {unknown} error - Whatever was thrown.
+ * @returns {{ type: string, message: string }} The value's `type` when it is a string, else `api_error`; its `message` when that is a non-empty
+ * string, else the value itself when it is one, else `Upstream stream failed`.
+ */
+export function thrown(error: unknown): {
+    type: string;
+    message: string;
+};
+/**
  * Anthropic error type for an HTTP status.
  * @param {number} status - HTTP status code.
  * @returns {string} Anthropic error type.

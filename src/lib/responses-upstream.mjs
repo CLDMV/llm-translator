@@ -20,7 +20,7 @@
  * @module @cldmv/llm-translator/lib/responses-upstream
  */
 import { resolve } from "./settings.mjs";
-import { TranslatorError } from "./errors.mjs";
+import { TranslatorError, thrown } from "./errors.mjs";
 import { completionId } from "./ids.mjs";
 import { messages } from "./sse.mjs";
 import { fromResponses, readAll, toAnnotation } from "./citations.mjs";
@@ -713,7 +713,7 @@ export async function* stream(source, state, settings) {
 			}
 		}
 	} catch (error) {
-		yield failureChunk(error.message);
+		yield failureChunk(thrown(error).message);
 		yield { data: "[DONE]" };
 		return;
 	}

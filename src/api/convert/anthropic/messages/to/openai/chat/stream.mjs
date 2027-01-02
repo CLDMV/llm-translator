@@ -18,7 +18,7 @@
  */
 
 import { resolve } from "../../../../../../../lib/settings.mjs";
-import { anthropicToOpenAIType, anthropicTypeToStatus } from "../../../../../../../lib/errors.mjs";
+import { anthropicToOpenAIType, anthropicTypeToStatus, thrown } from "../../../../../../../lib/errors.mjs";
 import { completionId, restoreId, restoreName } from "../../../../../../../lib/ids.mjs";
 import { toOpenAIFinish, toOpenAIUsage } from "../../../../../../../lib/finish.mjs";
 import { messages } from "../../../../../../../lib/sse.mjs";
@@ -137,7 +137,8 @@ export async function* stream(source, state, settings) {
 			}
 		}
 	} catch (error) {
-		yield failure(error.type ?? "api_error", error.message);
+		const { type, message } = thrown(error);
+		yield failure(type, message);
 		yield { data: "[DONE]" };
 		return;
 	}
