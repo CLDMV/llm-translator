@@ -439,7 +439,7 @@ describe.each(Object.keys(UNWRITABLE))("a body with %s", (name) => {
 
 	it.each(SENDS)("that fails the request fails %s the same way", async (_, reply, run, base) => {
 		const part = UNWRITABLE[name]();
-		const { on, off } = await both(
+		const { on, off, warnings } = await both(
 			run,
 			() => json(reply()),
 			() => ({ ...base(), extra: part })
@@ -450,6 +450,41 @@ describe.each(Object.keys(UNWRITABLE))("a body with %s", (name) => {
 		await written(on.records, 1);
 		expect(on.records[0].client.body).toBeNull();
 		expect(on.records[0].upstream.body).toBeNull();
+		expect(warnings).toEqual([expect.stringMatching(/^Could not capture the exchange/)]);
+	});
+
+	it.each(SENDS)("that fails every attempt of a pool is reported once: %s", async (_, reply, run, base) => {
+		const part = UNWRITABLE[name]();
+		const { on, warnings } = await both(
+			run,
+			() => json(reply()),
+			() => ({ ...base(), extra: part }),
+			{ upstreams: [A, B] }
+		);
+		await written(on.records, 2);
+		expect(on.records.map((record) => record.upstream.body)).toEqual([null, null]);
+		expect(warnings).toEqual([expect.stringMatching(/^Could not capture the exchange/)]);
+	});
+});
+
+describe("a body the conversion makes unwritable", () => {
+	it("is reported though the client's own body could be recorded", async () => {
+		let reads = 0;
+		const once = {
+			toJSON() {
+				if (reads++ > 0) throw new Error("read twice");
+				return "first";
+			}
+		};
+		const { on, warnings } = await both(
+			(api, body) => api.send(body),
+			() => json(completion("ok")),
+			() => ((reads = 0), { ...chat(), user: once })
+		);
+		await written(on.records, 1);
+		expect(on.records[0].client.body.user).toBe("first");
+		expect(on.records[0].upstream.body).toBeNull();
+		expect(warnings).toEqual([expect.stringContaining("read twice")]);
 	});
 });
 

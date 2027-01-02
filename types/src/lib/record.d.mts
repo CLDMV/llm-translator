@@ -17,11 +17,12 @@ export function valid(value: any): boolean;
  * @param {any} config - Normalized config.
  * @param {any} body - Body of a request.
  * @param {string} [text] - The JSON text of the body when the caller already made it (what it sends): it is used as it is.
- * @returns {{text?: string, failed?: string} | undefined} Nothing with capture off. Else `text`, or `failed` with the reason when JSON cannot write the body (a cycle, a BigInt, a getter or `toJSON` that throws).
+ * @returns {{text?: string, failed?: string, told?: boolean} | undefined} Nothing with capture off. Else `text`, or `failed` with the reason when JSON cannot write the body (a cycle, a BigInt, a getter or `toJSON` that throws); `start` sets `told` once it has reported that.
  */
 export function take(config: any, body: any, text?: string): {
     text?: string;
     failed?: string;
+    told?: boolean;
 } | undefined;
 /**
  * Begin the record of one exchange. With `capture` unset this returns a stand-in that does nothing.

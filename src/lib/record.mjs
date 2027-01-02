@@ -87,7 +87,7 @@ const OFF = {
  * @param {any} config - Normalized config.
  * @param {any} body - Body of a request.
  * @param {string} [text] - The JSON text of the body when the caller already made it (what it sends): it is used as it is.
- * @returns {{text?: string, failed?: string} | undefined} Nothing with capture off. Else `text`, or `failed` with the reason when JSON cannot write the body (a cycle, a BigInt, a getter or `toJSON` that throws).
+ * @returns {{text?: string, failed?: string, told?: boolean} | undefined} Nothing with capture off. Else `text`, or `failed` with the reason when JSON cannot write the body (a cycle, a BigInt, a getter or `toJSON` that throws); `start` sets `told` once it has reported that.
  */
 export function take(config, body, text) {
 	if (!config.capture) return undefined;
@@ -117,7 +117,7 @@ export function start({ config, state }, exchange) {
 	const time = Date.now();
 	/**
 	 * The record's own data of a body taken with `take`.
-	 * @param {{text?: string, failed?: string, told?: boolean} | undefined} taken - Result of `take`.
+	 * @param {{text?: string} | undefined} taken - Result of `take`.
 	 * @returns {any} Parsed body, or null.
 	 */
 	const parsed = (taken) => (taken?.text === undefined ? null : JSON.parse(taken.text));
@@ -131,8 +131,8 @@ export function start({ config, state }, exchange) {
 		model: sent.body?.model ?? null,
 		endpoint: sent.upstream,
 		stream: sent.state.stream,
-		client: { body: parsed(exchange.client) },
-		upstream: { url: sent.url, headers: redact(sent.headers), body: parsed(exchange.upstream) },
+		client: { body: null },
+		upstream: { url: sent.url, headers: redact(sent.headers), body: null },
 		response: {}
 	};
 	let raw = "";
@@ -145,6 +145,9 @@ export function start({ config, state }, exchange) {
 	 * @returns {void}
 	 */
 	const emit = () => {
+		// Parsed only now, so an open stream holds the texts and not the data as well.
+		record.client.body = parsed(exchange.client);
+		record.upstream.body = parsed(exchange.upstream);
 		try {
 			if (typeof sink === "function") {
 				const result = sink(record);
@@ -174,11 +177,11 @@ export function start({ config, state }, exchange) {
 			}
 		);
 	};
-	// A body the record could not hold is reported once, however many attempts share it.
-	for (const taken of [exchange.client, exchange.upstream]) {
-		if (taken?.failed === undefined || taken.told) continue;
-		taken.told = true;
-		problem(taken.failed);
+	// A body the record cannot hold is reported once per request: every attempt is given the same `client`, which remembers it.
+	const failed = exchange.client?.failed ?? exchange.upstream?.failed;
+	if (failed !== undefined && exchange.client?.told !== true) {
+		if (exchange.client) exchange.client.told = true;
+		problem(failed);
 	}
 	return {
 		on: true,

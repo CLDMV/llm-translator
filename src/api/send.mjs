@@ -266,7 +266,7 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 	 */
 	const attempt = async (first) => {
 		let sent = first;
-		let result = await call(transport, sent, options.signal, limitsNow());
+		let result = await call(transport, sent, options.signal, limitsNow(), captured.config.capture);
 		const status = result.status;
 		const wasMessages = sent.state.protocol === MESSAGES;
 		const wasResponses = sent.state.protocol === RESPONSES;
@@ -293,7 +293,7 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 			});
 			sent = await request(body, { ...ask, endpoint: sent.upstream, retry: true });
 			note(sent);
-			return { upstream: sent, result: await call(transport, sent, options.signal, limitsNow()) };
+			return { upstream: sent, result: await call(transport, sent, options.signal, limitsNow(), captured.config.capture) };
 		}
 		const others = status === 400 && [sent.images, sent.tools].some((part) => part.sent && part.retry);
 		// The schema that stands in for `json_object` is retried on a 400 or 422 whatever the message says: servers word it differently.
@@ -328,7 +328,7 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 			}
 			sent = await request(body, { ...ask, ...retry, endpoint: sent.upstream, retry: true });
 			note(sent);
-			result = await call(transport, sent, options.signal, limitsNow());
+			result = await call(transport, sent, options.signal, limitsNow(), captured.config.capture);
 			if (schema && "jsonObject" in retry) {
 				if (!result.ok) {
 					// The instruction fared no better, so the schema was not the problem: the caller gets the original error and nothing is remembered.
@@ -597,9 +597,10 @@ function usageShape(state) {
  * @param {any} upstream - Result of `request`.
  * @param {AbortSignal | undefined} signal - Abort signal.
  * @param {{connectTimeout: number, headersTimeout: number} | null} [limits] - Pool timeouts in ms (0 is off), or null for none.
+ * @param {any} [keep] - The `capture` setting: when it is on, the JSON text sent is kept as `upstream.text`.
  * @returns {Promise<Response>} Upstream response (or, for a conversion that already has the reply, one made from it).
  */
-async function call(transport, upstream, signal, limits = null) {
+async function call(transport, upstream, signal, limits = null, keep = false) {
 	// A conversion that already has the reply (`state.convert.local`, a reply in the upstream protocol's shape) is answered here, with no request.
 	const local = upstream.state.convert?.local;
 	if (local !== undefined) {
@@ -622,12 +623,14 @@ async function call(transport, upstream, signal, limits = null) {
 		}, limits.headersTimeout);
 	}
 	try {
-		// Kept on the request for its capture record: what was sent, whatever happens to the objects afterwards.
-		upstream.text = JSON.stringify(upstream.body);
+		const text = JSON.stringify(upstream.body);
+		// For the capture record: what was sent, whatever happens to the objects afterwards. Not kept without capture, because an open stream
+		// holds on to its request.
+		if (keep) upstream.text = text;
 		return await transport(upstream.url, {
 			method: upstream.method,
 			headers: upstream.headers,
-			body: upstream.text,
+			body: text,
 			signal: guarded,
 			redirect: "error",
 			...(limits && limits.connectTimeout > 0 ? { connectTimeout: limits.connectTimeout } : {})
