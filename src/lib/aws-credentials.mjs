@@ -22,7 +22,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
-import { TranslatorError } from "./errors.mjs";
+import { NO_REASON, TranslatorError, thrown } from "./errors.mjs";
 import { sign as sigv4 } from "./sigv4.mjs";
 
 /** Credentials are refreshed this long (ms) before they expire. */
@@ -290,7 +290,7 @@ async function fromSso(name, profile, sessions, { env, transport, timeout, signa
 	try {
 		reply = await ask(transport, url, { method: "GET", headers: { "x-amz-sso_bearer_token": cached.accessToken } }, { timeout, signal });
 	} catch (cause) {
-		throw failure(`AWS SSO credentials request failed: ${cause.message}`, 502);
+		throw failure(`AWS SSO credentials request failed: ${thrown(cause, NO_REASON).message}`, 502);
 	}
 	const role = parse(reply.text)?.roleCredentials;
 	if (!reply.ok || typeof role?.accessKeyId !== "string" || typeof role?.secretAccessKey !== "string") {
@@ -354,7 +354,7 @@ async function refreshSso(name, profile, region, cached, file, { transport, time
 	try {
 		reply = await ask(transport, url, { method: "POST", headers: { "content-type": "application/json" }, body }, { timeout, signal });
 	} catch (cause) {
-		throw failure(`AWS SSO token refresh failed: ${cause.message}; ${hint}`, 502);
+		throw failure(`AWS SSO token refresh failed: ${thrown(cause, NO_REASON).message}; ${hint}`, 502);
 	}
 	const token = parse(reply.text);
 	if (!reply.ok || typeof token?.accessToken !== "string" || !Number.isFinite(token.expiresIn)) {
@@ -441,7 +441,7 @@ async function sts(action, params, profile, { env, transport, timeout, signal, n
 	try {
 		reply = await ask(transport, url, { method: "POST", headers, body }, { timeout, signal });
 	} catch (cause) {
-		throw failure(`AWS STS ${action} request failed: ${cause.message}`, 502);
+		throw failure(`AWS STS ${action} request failed: ${thrown(cause, NO_REASON).message}`, 502);
 	}
 	if (!reply.ok) {
 		const message = element(reply.text, "Message");
@@ -638,7 +638,7 @@ async function fromContainer(url, { env, transport, timeout, signal }) {
 	try {
 		reply = await ask(transport, url, { method: "GET", headers: token ? { authorization: token } : {} }, { timeout, signal });
 	} catch (cause) {
-		throw failure(`AWS container credentials request to ${url} failed: ${cause.message}`, 502);
+		throw failure(`AWS container credentials request to ${url} failed: ${thrown(cause, NO_REASON).message}`, 502);
 	}
 	if (!reply.ok) throw failure(`AWS container credentials endpoint refused the request (HTTP ${reply.status})`, 502);
 	return document(parse(reply.text), "the container credentials endpoint");

@@ -18,7 +18,7 @@
  * @module @cldmv/llm-translator/send
  */
 import { context, self } from "../lib/runtime.mjs";
-import { TranslatorError } from "../lib/errors.mjs";
+import { NO_REASON, TranslatorError, thrown } from "../lib/errors.mjs";
 import * as http from "../lib/http.mjs";
 import * as images from "../lib/images.mjs";
 import * as tools from "../lib/tools.mjs";
@@ -138,7 +138,7 @@ export async function send(body, options = {}) {
 		if (nested) throw cause;
 		if (!(cause instanceof TranslatorError)) {
 			if (!options.signal?.aborted) {
-				emit(captured, { type: "error", kind: "exception", level: "error", message: String(cause?.message ?? cause), log: options.log });
+				emit(captured, { type: "error", kind: "exception", level: "error", message: thrown(cause, NO_REASON).message, log: options.log });
 			}
 			meter.finish(options.signal?.aborted ? "aborted" : "error");
 			throw cause;
@@ -533,15 +533,17 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 				});
 		/**
 		 * Announce a failure of the stream after it started (the meter decides what is one).
-		 * @param {any} [failure] - Error body of the failure, or nothing for a stream that ended without its end marker.
+		 * @param {any} [failure] - Error body of the failure, the value the stream threw, or nothing for a stream that ended without its end marker.
+		 * @param {boolean} [threw] - `failure` is a thrown value, which can be anything, and not an error body the upstream sent.
 		 * @returns {void}
 		 */
-		const lost = (failure) => {
+		const lost = (failure, threw) => {
 			// The upstream answered 200, so a failure with no message of its own must not be worded as an HTTP status.
+			const unknown = "the upstream gave no reason";
 			const reason =
-				failure === undefined
+				failure === undefined && !threw
 					? "the stream ended without its end marker"
-					: parseError(failure, 502, "").message.trim().slice(0, 500) || "the upstream gave no reason";
+					: (threw ? thrown(failure, unknown) : parseError(failure, 502, "")).message.trim().slice(0, 500) || unknown;
 			announce({
 				type: "error",
 				kind: "stream",
@@ -637,7 +639,7 @@ async function call(transport, upstream, signal, limits = null, keep = false) {
 		});
 	} catch (cause) {
 		if (signal?.aborted) throw cause;
-		const why = late ? `no response headers within ${limits.headersTimeout} ms` : cause.message;
+		const why = late ? `no response headers within ${limits.headersTimeout} ms` : thrown(cause, NO_REASON).message;
 		throw new TranslatorError(`Could not reach the upstream (${upstream.upstream}): ${why}`, {
 			code: "upstream_unreachable",
 			status: 502,

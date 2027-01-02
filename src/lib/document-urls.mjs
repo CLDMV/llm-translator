@@ -18,7 +18,7 @@
  * root api (`request`), never in a converter: conversion stays free of I/O, and this step hands it ordinary base64 sources.
  * @module @cldmv/llm-translator/lib/document-urls
  */
-import { TranslatorError } from "./errors.mjs";
+import { TranslatorError, NO_REASON, thrown } from "./errors.mjs";
 import { fetchUrl, FetchError } from "./fetch-url.mjs";
 
 /** Defaults of the fields of `documentUrls` other than `allow`. */
@@ -139,7 +139,7 @@ export async function resolve(body, { options, report, signal, fetch = fetchUrl,
 			return { source: { type: "base64", media_type: got.mediaType, data: got.bytes.toString("base64") } };
 		} catch (cause) {
 			const failure =
-				cause instanceof FetchError ? cause : new FetchError("network", "the connection failed", String(cause?.message ?? cause));
+				cause instanceof FetchError ? cause : new FetchError("network", "the connection failed", thrown(cause, NO_REASON).message);
 			report({
 				kind: "fetch",
 				level: "warn",

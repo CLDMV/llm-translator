@@ -20,6 +20,7 @@
 import { context, self } from "../../lib/runtime.mjs";
 import { capture } from "../../lib/capture.mjs";
 import { resolve, serves } from "../../lib/route.mjs";
+import { NO_REASON, thrown } from "../../lib/errors.mjs";
 import * as http from "../../lib/http.mjs";
 import * as pool from "../../lib/pool.mjs";
 import { emit } from "../../lib/events.mjs";
@@ -147,7 +148,9 @@ export async function send(body, options = {}) {
 			meter.json(result.body);
 			return end({ status: 200, headers: { "content-type": "application/json" }, body: result.body }, "done");
 		}
-		const reason = unreachable ? `Could not reach the upstream (${endpoint.name}): ${result.error?.message}` : `HTTP ${result.status}`;
+		const reason = unreachable
+			? `Could not reach the upstream (${endpoint.name}): ${thrown(result.error, NO_REASON).message}`
+			: `HTTP ${result.status}`;
 		pool.failed(c.config, endpoint, reason);
 		const response = unreachable ? { error: reason } : { status: result.status, headers: result.headers, body: result.body };
 		recorder.attempt(response, turn + 1 < members.length ? reason : undefined);

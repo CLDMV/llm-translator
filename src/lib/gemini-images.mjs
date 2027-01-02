@@ -20,6 +20,7 @@
 import { canvasModule } from "./pdf.mjs";
 import { fetchUrl, FetchError } from "./fetch-url.mjs";
 import { display } from "./document-urls.mjs";
+import { NO_REASON, thrown } from "./errors.mjs";
 
 /** The content type a fetched GIF is accepted as. */
 const GIF = new Map([["image/gif", "image/gif"]]);
@@ -87,7 +88,7 @@ async function replace(part, { options, report, signal, fetch, deps }) {
 			report?.({ kind: "fetched", level: "debug", message: `Fetched image ${display(url)} (${bytes.length} bytes)`, url: display(url) });
 		} catch (cause) {
 			const failure =
-				cause instanceof FetchError ? cause : new FetchError("network", "the connection failed", String(cause?.message ?? cause));
+				cause instanceof FetchError ? cause : new FetchError("network", "the connection failed", thrown(cause, NO_REASON).message);
 			report?.({
 				kind: "fetch",
 				level: "warn",
