@@ -24,6 +24,7 @@ import path from "node:path";
 import { closing, items } from "./source.mjs";
 import { createDecoder } from "./eventstream.mjs";
 import { warn } from "./warn.mjs";
+import { NO_REASON, thrown } from "./errors.mjs";
 
 /** Most characters of a stream kept per exchange, for the raw upstream text and for the client events each. */
 export const STREAM_LIMIT = 1_000_000;
@@ -135,16 +136,11 @@ export function start({ config, state }, exchange) {
 	 * @returns {void}
 	 */
 	const problem = (cause) => {
-		warn(
-			config,
-			state,
-			`Could not capture the exchange (${cause instanceof Error ? cause.message : String(cause)}); the reply is not affected`,
-			{
-				type: "warning",
-				kind: "capture",
-				log: exchange.log
-			}
-		);
+		warn(config, state, `Could not capture the exchange (${thrown(cause, NO_REASON).message}); the reply is not affected`, {
+			type: "warning",
+			kind: "capture",
+			log: exchange.log
+		});
 	};
 	return {
 		on: true,
