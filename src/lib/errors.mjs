@@ -60,7 +60,7 @@ export class TranslatorError extends Error {
 }
 
 /** The message of a failed stream whose thrown value has none. */
-export const STREAM_FAILED = "Upstream stream failed";
+const STREAM_FAILED = "Upstream stream failed";
 
 /**
  * A property of any value, `undefined` when there is none or reading it throws.
@@ -68,7 +68,7 @@ export const STREAM_FAILED = "Upstream stream failed";
  * @param {string} name - Property name.
  * @returns {unknown} The property.
  */
-function property(value, name) {
+export function property(value, name) {
 	try {
 		return value?.[name];
 	} catch {
@@ -80,7 +80,7 @@ function property(value, name) {
  * The `{ type, message }` of anything a stream can throw: a source may throw `null`, a string or any other value. Never throws.
  * @param {unknown} error - Whatever was thrown.
  * @returns {{ type: string, message: string }} The value's `type` when it is a string, else `api_error`; its `message` when that is a non-empty
- * string, else the value itself when it is one, else {@link STREAM_FAILED}.
+ * string, else the value itself when it is one, else `Upstream stream failed`.
  */
 export function thrown(error) {
 	const type = property(error, "type");
