@@ -18,7 +18,7 @@
  * @module @cldmv/llm-translator/send
  */
 import { context, self } from "../lib/runtime.mjs";
-import { TranslatorError } from "../lib/errors.mjs";
+import { NO_REASON, TranslatorError, thrown } from "../lib/errors.mjs";
 import * as http from "../lib/http.mjs";
 import * as images from "../lib/images.mjs";
 import * as tools from "../lib/tools.mjs";
@@ -27,7 +27,7 @@ import { meter as createMeter, normalize } from "../lib/usage.mjs";
 import { capture } from "../lib/capture.mjs";
 import { estimate, bodyLength, output, patch, stream as estimating } from "../lib/estimate.mjs";
 import { warn } from "../lib/warn.mjs";
-import { start as record } from "../lib/record.mjs";
+import { start as record, take } from "../lib/record.mjs";
 import { emit } from "../lib/events.mjs";
 import { MISSING } from "../lib/responses-upstream.mjs";
 import { MESSAGES, RESPONSES, CONVERSE, remember } from "../lib/protocol.mjs";
@@ -38,6 +38,7 @@ import * as servertools from "../lib/servertools.mjs";
 import * as hostedtools from "../lib/hostedtools.mjs";
 import * as compaction from "../lib/compaction.mjs";
 import { refresh } from "../lib/health.mjs";
+import { closing, drop } from "../lib/source.mjs";
 
 const SSE_HEADERS = { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache", "x-accel-buffering": "no" };
 
@@ -46,11 +47,13 @@ const SSE_HEADERS = { "content-type": "text/event-stream; charset=utf-8", "cache
  *
  * Every reply, including error replies, carries a non-enumerable `usage` property: a `Promise` of the usage report that never rejects.
  * For JSON and error replies it is already settled. For a stream reply it settles when the stream ends, throws or is returned early
- * (`break` or `return()`); a stream nobody iterates never settles. `onUsage` is called with the same report exactly once, also when
- * `send` throws (for example when the caller aborted). The report is `{ input_tokens, output_tokens, cache_read_input_tokens,
+ * (`break` or `return()`); a stream nobody iterates never settles. Closing a stream early, also before its first read, cancels the
+ * upstream's response body. While a read is pending on a silent upstream, `return()` waits for that read; aborting the `signal` stops it at
+ * once. `onUsage` is called with the same report exactly once, also when `send` throws (for example when the caller aborted). The report is `{ input_tokens, output_tokens, cache_read_input_tokens,
  * cache_creation_input_tokens, reported, complete, reason, model, requested, upstream, front, stream }`: token fields are numbers or
  * `null` (never 0 for unknown), `reported` is false when the upstream carried no usage, `complete` is true only for a reply that finished
- * normally and `reason` is `"done"`, `"aborted"`, `"error"` or `"upstream_error"`. A stream that ends early reports the usage seen so far.
+ * normally and `reason` is `"done"`, `"aborted"`, `"error"` or `"upstream_error"`. A stream that ends early reports the usage seen so far. A stream the consumer returns
+ * early is `"done"` when its end marker had been read and nothing failed, `"error"` when a failure had been read, and `"aborted"` otherwise.
  *
  * When a converted reply's upstream did not report a side of the usage (input or output; all zero counts as not reported), the
  * client-protocol reply carries an estimate for that side instead of zero: the server tokenizer's count when the driver has one (not
@@ -135,7 +138,7 @@ export async function send(body, options = {}) {
 		if (nested) throw cause;
 		if (!(cause instanceof TranslatorError)) {
 			if (!options.signal?.aborted) {
-				emit(captured, { type: "error", kind: "exception", level: "error", message: String(cause?.message ?? cause), log: options.log });
+				emit(captured, { type: "error", kind: "exception", level: "error", message: thrown(cause, NO_REASON).message, log: options.log });
 			}
 			meter.finish(options.signal?.aborted ? "aborted" : "error");
 			throw cause;
@@ -154,6 +157,8 @@ export async function send(body, options = {}) {
  * @returns {Promise<any>} Client-protocol reply.
  */
 async function round({ transport, textOnly, jsonInstruction, request, response, stream, error, captured }, body, options, meter) {
+	// The client body as it is at the call, for the capture records of every attempt: taken before anything is awaited.
+	const taken = take(captured.config, body);
 	const ask = {
 		front: options.front,
 		wire: options.wire,
@@ -261,7 +266,7 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 	 */
 	const attempt = async (first) => {
 		let sent = first;
-		let result = await call(transport, sent, options.signal, limitsNow());
+		let result = await call(transport, sent, options.signal, limitsNow(), captured.config.capture);
 		const status = result.status;
 		const wasMessages = sent.state.protocol === MESSAGES;
 		const wasResponses = sent.state.protocol === RESPONSES;
@@ -288,7 +293,7 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 			});
 			sent = await request(body, { ...ask, endpoint: sent.upstream, retry: true });
 			note(sent);
-			return { upstream: sent, result: await call(transport, sent, options.signal, limitsNow()) };
+			return { upstream: sent, result: await call(transport, sent, options.signal, limitsNow(), captured.config.capture) };
 		}
 		const others = status === 400 && [sent.images, sent.tools].some((part) => part.sent && part.retry);
 		// The schema that stands in for `json_object` is retried on a 400 or 422 whatever the message says: servers word it differently.
@@ -323,15 +328,11 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 			}
 			sent = await request(body, { ...ask, ...retry, endpoint: sent.upstream, retry: true });
 			note(sent);
-			result = await call(transport, sent, options.signal, limitsNow());
+			result = await call(transport, sent, options.signal, limitsNow(), captured.config.capture);
 			if (schema && "jsonObject" in retry) {
 				if (!result.ok) {
 					// The instruction fared no better, so the schema was not the problem: the caller gets the original error and nothing is remembered.
-					try {
-						await result.body?.cancel?.();
-					} catch {
-						// A body that cannot be cancelled is dropped.
-					}
+					drop(result.body);
 					note(original.upstream);
 					return original;
 				}
@@ -378,7 +379,9 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 	 */
 	const begin = (headers) => {
 		const recorder = record(captured, {
-			body,
+			client: taken,
+			// The text the attempt sent; an attempt answered without a request has none yet.
+			upstream: take(captured.config, upstream.body, upstream.text),
 			sent: upstream,
 			front: meter.meta.front,
 			requested: meter.meta.requested,
@@ -407,6 +410,15 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 			// A body that cannot be read is recorded as null.
 		}
 		recorder.attempt({ status: result.status, headers: http.plain(result.headers), body: text }, failover);
+	};
+	/**
+	 * Give up on a failed attempt that another request was to replace: capture it (which reads the body), then drop its body without waiting.
+	 * @param {string} [failover] - Why the request moved on to the next endpoint, omitted when it goes no further.
+	 * @returns {Promise<void>} Resolves once the record is handed over.
+	 */
+	const abandon = async (failover) => {
+		await keep(failover);
+		drop(result?.body);
 	};
 	try {
 		for (;;) {
@@ -456,7 +468,14 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 				try {
 					next = await request(body, { ...ask, endpoint: names[++turn], hold: true });
 				} catch (cause) {
-					if (!(cause instanceof TranslatorError) || cause.code !== "endpoint_not_in_pool") throw cause;
+					if (!(cause instanceof TranslatorError) || cause.code !== "endpoint_not_in_pool") {
+						// The next request cannot be built: this error is the caller's. The failed attempt is still recorded and closed, but it is not
+						// waited for: a 5xx body read for the record can be slow or never end, and the error must not wait for it. Nothing `abandon`
+						// reads (`result`, `failure`, `upstream`, `tried`) changes after this, because the throw leaves the loop, and `allSettled`
+						// keeps a failure of it to itself.
+						void Promise.allSettled([abandon()]);
+						throw cause;
+					}
 				}
 			}
 			if (next === null) {
@@ -467,7 +486,7 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 				}
 				break;
 			}
-			await keep(reason);
+			await abandon(reason);
 			announce({
 				type: "failover",
 				level: "warn",
@@ -477,11 +496,6 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 				model: next.body.model,
 				reason
 			});
-			try {
-				await result?.body?.cancel?.();
-			} catch {
-				// A body that cannot be cancelled is dropped; failover goes on.
-			}
 			release();
 			held = captured.endpoint(next.upstream);
 			upstream = next;
@@ -517,7 +531,32 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 					input: () => input(upstream),
 					report: (counts) => meter.estimate(counts)
 				});
-		return { status: 200, headers: SSE_HEADERS, stream: recorder.events(meter.track(client, options.signal, hide)) };
+		/**
+		 * Announce a failure of the stream after it started (the meter decides what is one).
+		 * @param {any} [failure] - Error body of the failure, the value the stream threw, or nothing for a stream that ended without its end marker.
+		 * @param {boolean} [threw] - `failure` is a thrown value, which can be anything, and not an error body the upstream sent.
+		 * @returns {void}
+		 */
+		const lost = (failure, threw) => {
+			// The upstream answered 200, so a failure with no message of its own must not be worded as an HTTP status.
+			const unknown = "the upstream gave no reason";
+			const reason =
+				failure === undefined && !threw
+					? "the stream ended without its end marker"
+					: (threw ? thrown(failure, unknown) : parseError(failure, 502, "")).message.trim().slice(0, 500) || unknown;
+			announce({
+				type: "error",
+				kind: "stream",
+				level: "error",
+				message: `Upstream ${upstream.upstream} failed after the stream started: ${reason}`,
+				endpoint: upstream.upstream,
+				model: upstream.body.model,
+				reason
+			});
+		};
+		// A stream closed before its first read never runs the chain over the body, so the body is dropped here.
+		const unread = closing(/** @type {AsyncGenerator<any, void, undefined>} */ (client), [], () => drop(result.body));
+		return { status: 200, headers: SSE_HEADERS, stream: recorder.events(meter.track(unread, options.signal, hide, lost)) };
 	}
 	const parsed = await parse(result);
 	recorder.reply(result.status, headers, parsed);
@@ -560,9 +599,10 @@ function usageShape(state) {
  * @param {any} upstream - Result of `request`.
  * @param {AbortSignal | undefined} signal - Abort signal.
  * @param {{connectTimeout: number, headersTimeout: number} | null} [limits] - Pool timeouts in ms (0 is off), or null for none.
+ * @param {any} [keep] - The `capture` setting: when it is on, the JSON text sent is kept as `upstream.text`.
  * @returns {Promise<Response>} Upstream response (or, for a conversion that already has the reply, one made from it).
  */
-async function call(transport, upstream, signal, limits = null) {
+async function call(transport, upstream, signal, limits = null, keep = false) {
 	// A conversion that already has the reply (`state.convert.local`, a reply in the upstream protocol's shape) is answered here, with no request.
 	const local = upstream.state.convert?.local;
 	if (local !== undefined) {
@@ -585,17 +625,21 @@ async function call(transport, upstream, signal, limits = null) {
 		}, limits.headersTimeout);
 	}
 	try {
+		const text = JSON.stringify(upstream.body);
+		// For the capture record: what was sent, whatever happens to the objects afterwards. Not kept without capture, because an open stream
+		// holds on to its request.
+		if (keep) upstream.text = text;
 		return await transport(upstream.url, {
 			method: upstream.method,
 			headers: upstream.headers,
-			body: JSON.stringify(upstream.body),
+			body: text,
 			signal: guarded,
 			redirect: "error",
 			...(limits && limits.connectTimeout > 0 ? { connectTimeout: limits.connectTimeout } : {})
 		});
 	} catch (cause) {
 		if (signal?.aborted) throw cause;
-		const why = late ? `no response headers within ${limits.headersTimeout} ms` : cause.message;
+		const why = late ? `no response headers within ${limits.headersTimeout} ms` : thrown(cause, NO_REASON).message;
 		throw new TranslatorError(`Could not reach the upstream (${upstream.upstream}): ${why}`, {
 			code: "upstream_unreachable",
 			status: 502,

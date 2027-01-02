@@ -18,7 +18,7 @@
  * @module @cldmv/llm-translator/lib/eventstream
  */
 import { crc32 } from "node:zlib";
-import { TranslatorError } from "./errors.mjs";
+import { TranslatorError, thrown } from "./errors.mjs";
 import { anthropicType } from "./upstream-error.mjs";
 import { items } from "./source.mjs";
 
@@ -247,6 +247,6 @@ export async function* events(source, kind) {
 		for await (const frame of frames(source)) yield message(frame, kind);
 	} catch (cause) {
 		// A stream that cannot be read (a bad checksum, a cut frame, a dropped connection) ends like one that failed: with an error message.
-		yield { event: "error", data: { type: "error", error: { type: cause.type ?? "api_error", message: cause.message } } };
+		yield { event: "error", data: { type: "error", error: thrown(cause) } };
 	}
 }

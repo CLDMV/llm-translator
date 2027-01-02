@@ -59,6 +59,46 @@ export class TranslatorError extends Error {
 	}
 }
 
+/** The message of a failed stream whose thrown value has none. */
+const STREAM_FAILED = "Upstream stream failed";
+
+/** The reason given for a failed request whose thrown value has no message. */
+export const NO_REASON = "no reason given";
+
+/**
+ * A property of any value, `undefined` when there is none or reading it throws.
+ * @param {any} value - Anything.
+ * @param {string} name - Property name.
+ * @returns {unknown} The property.
+ */
+export function property(value, name) {
+	try {
+		return value?.[name];
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * The `{ type, message }` of anything that can be thrown or rejected with: a stream source or a transport may throw `null`, a string or any other
+ * value. Never throws.
+ * @param {unknown} error - Whatever was thrown.
+ * @param {string} [fallback] - The message of a value that has none.
+ * @returns {{ type: string, message: string }} `type` is the value's `type` when that is a string, else `api_error`. `message` is the first of: the
+ * value's `message`, the value itself, the value's `code` (each only when it is a non-empty string), the value written out when it is a number,
+ * boolean, bigint or symbol, and `fallback`.
+ */
+export function thrown(error, fallback = STREAM_FAILED) {
+	const type = property(error, "type");
+	const message =
+		[property(error, "message"), error, property(error, "code")].find((text) => typeof text === "string" && text !== "") ??
+		(["number", "boolean", "bigint", "symbol"].includes(typeof error) ? String(error) : fallback);
+	return {
+		type: typeof type === "string" ? type : "api_error",
+		message: /** @type {string} */ (message)
+	};
+}
+
 /**
  * Anthropic error type for an HTTP status.
  * @param {number} status - HTTP status code.

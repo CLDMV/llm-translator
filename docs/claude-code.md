@@ -96,7 +96,7 @@ The `toolSearch` setting ([settings](settings.md)) chooses what happens:
 
 **Per model family.** `expand` was run end to end against GLM-5.3-Flash on vLLM ([testing.md](testing.md#claude-code-against-glm-53-flash)); the other notes follow from what each mode needs.
 
-- `expand` needs ordinary function calling and a model that decides to call `ToolSearch` first. GLM-5.3-Flash does: it called `ToolSearch` with `select:<name>` for a deferred tool and then used the tool. Qwen3 and Qwen3-Coder, Kimi, DeepSeek, Llama and Mistral have not been tested ([#64](https://github.com/CLDMV/llm-translator/issues/64)).
+- `expand` needs ordinary function calling and a model that decides to call `ToolSearch` first. GLM-5.3-Flash does: it called `ToolSearch` with `select:<name>` for a deferred tool and then used the tool. Qwen3 and Qwen3-Coder, Kimi, DeepSeek, Llama and Mistral have not been tested ([#260](https://github.com/CLDMV/llm-translator/issues/260)).
 - Small models are unlikely to call `ToolSearch` reliably (Qwen3-1.7B on a CPU never called a tool in the default mode), so use `inline` or `ENABLE_TOOL_SEARCH=false` in Claude Code for them; the latter sends every tool inline and no `ToolSearch`.
 - `native` is for a server and chat template that show the referenced tool to the model. vLLM accepts `tool_reference` content parts in tool messages, but accepting a part does not mean the model's template renders the tool definition, so no bundled driver turns it on. A driver for such a server returns `{ toolSearch: "native" }` from its `settings()`, or set it per upstream in `settings`.
 - The hosted OpenAI API driver sets `deferredTools: "drop"`: deferred tools and `ToolSearch` are removed.

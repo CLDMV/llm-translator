@@ -79,7 +79,7 @@ export function plain(source: Headers | Record<string, string> | undefined): Rec
  * Perform a request and parse the JSON body. Never throws: network failures and non-JSON bodies are reported in the result.
  * @param {Function} transport - fetch-compatible function.
  * @param {string} url - Absolute URL.
- * @param {any} [options] - `{ method, headers, body, signal, timeout }`.
+ * @param {any} [options] - `{ method, headers, body, signal, timeout, written }` (`written` is called with the JSON text of `body` just before it is sent).
  * @returns {Promise<{ok: boolean, status: number, body: any, headers?: Record<string,string>, error?: Error}>} Outcome (`headers` only when a response arrived).
  */
 export function json(transport: Function, url: string, options?: any): Promise<{

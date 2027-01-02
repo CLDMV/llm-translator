@@ -20,7 +20,7 @@
  * @module @cldmv/llm-translator/lib/batch-run
  */
 import { randomBytes } from "node:crypto";
-import { TranslatorError } from "./errors.mjs";
+import { NO_REASON, TranslatorError, property, thrown } from "./errors.mjs";
 import { capture } from "./capture.mjs";
 import { create as createStore, newId as newBatchId } from "./batchstore.mjs";
 import { newId as newFileId } from "./filestore.mjs";
@@ -82,7 +82,7 @@ const tokens = (value) => Number(value) | 0;
  * @returns {{ status: number, body: any, usage: Promise<any> }} Reply.
  */
 function failure(front, cause) {
-	const error = cause instanceof TranslatorError ? cause : new TranslatorError(String(cause.message), { status: 500 });
+	const error = cause instanceof TranslatorError ? cause : new TranslatorError(thrown(cause, NO_REASON).message, { status: 500 });
 	return { status: error.status, body: front === "openai" ? error.toOpenAI() : error.toAnthropic(), usage: Promise.resolve({}) };
 }
 
@@ -272,7 +272,7 @@ function start(self, context, setting) {
 				record.output_file_id = await write(["succeeded"], "batch_output", "output");
 				record.error_file_id = await write(["errored", "canceled", "expired"], "batch_error", "error");
 			} catch (cause) {
-				record.errors = [{ code: cause.code, message: String(cause.message), line: null, param: null }];
+				record.errors = [{ code: property(cause, "code"), message: thrown(cause, NO_REASON).message, line: null, param: null }];
 				final = "failed";
 			}
 		}
@@ -372,7 +372,7 @@ function start(self, context, setting) {
 			running.set(record.id, run);
 			run.done = drive(record, run, input)
 				.catch(async (cause) => {
-					const message = `Batch ${record.id} failed: ${String(cause.message)}`;
+					const message = `Batch ${record.id} failed: ${thrown(cause, NO_REASON).message}`;
 					emit(captured, { type: "error", kind: "batch", level: "error", message });
 					// A batch that broke inside the runner ends as failed rather than staying in progress for good.
 					record.state = "failed";

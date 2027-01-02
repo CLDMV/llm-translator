@@ -20,13 +20,14 @@
 import { context, self } from "../../lib/runtime.mjs";
 import { capture } from "../../lib/capture.mjs";
 import { resolve, serves } from "../../lib/route.mjs";
+import { NO_REASON, thrown } from "../../lib/errors.mjs";
 import * as http from "../../lib/http.mjs";
 import * as pool from "../../lib/pool.mjs";
 import { emit } from "../../lib/events.mjs";
 import { refresh } from "../../lib/health.mjs";
 import { meter as createMeter } from "../../lib/usage.mjs";
 import { warn } from "../../lib/warn.mjs";
-import { start as record } from "../../lib/record.mjs";
+import { start as record, take } from "../../lib/record.mjs";
 
 /**
  * Forward `POST /v1/embeddings` to an OpenAI-protocol upstream that lists the model. The body and the reply pass through unchanged
@@ -82,6 +83,8 @@ export async function send(body, options = {}) {
 	if (!c.state.endpoints.some((endpoint) => serves(endpoint, target))) {
 		return fail(404, `The model "${body.model}" is not served by any configured upstream.`, { code: "model_not_found", param: "model" });
 	}
+	// The client body as it is at the call, for the capture records of every attempt: taken before anything is awaited.
+	const client = take(c.config, body);
 	await refresh(c, body, options.signal);
 	const picked = resolve(c, body, { advance: true });
 	const members = picked.pool.filter((endpoint) => endpoint.protocol !== "anthropic.messages");
@@ -109,8 +112,18 @@ export async function send(body, options = {}) {
 			...driver.info.headers,
 			...http.headers(endpoint, driver.info.auth, options.headers)
 		};
+		let result;
+		let text;
+		try {
+			const written = (sent) => (text = sent);
+			result = await http.json(transport, url, { method: "POST", headers, body: upstream, signal: options.signal, written });
+		} finally {
+			endpoint.health.inflight--;
+		}
+		if (options.signal?.aborted) return fail(499, "The request was aborted", { code: "aborted" });
 		const recorder = record(c, {
-			body,
+			client,
+			upstream: take(c.config, upstream, text),
 			sent: { upstream: endpoint.name, url, headers, body: upstream, state: { stream: false } },
 			front: "openai",
 			requested: meter.meta.requested,
@@ -119,13 +132,6 @@ export async function send(body, options = {}) {
 			attempt: turn + 1
 		});
 		group ??= recorder.id;
-		let result;
-		try {
-			result = await http.json(transport, url, { method: "POST", headers, body: upstream, signal: options.signal });
-		} finally {
-			endpoint.health.inflight--;
-		}
-		if (options.signal?.aborted) return fail(499, "The request was aborted", { code: "aborted" });
 		const unreachable = result.status === 0;
 		if (!unreachable && result.status < 500) {
 			pool.succeeded(endpoint);
@@ -142,7 +148,9 @@ export async function send(body, options = {}) {
 			meter.json(result.body);
 			return end({ status: 200, headers: { "content-type": "application/json" }, body: result.body }, "done");
 		}
-		const reason = unreachable ? `Could not reach the upstream (${endpoint.name}): ${result.error?.message}` : `HTTP ${result.status}`;
+		const reason = unreachable
+			? `Could not reach the upstream (${endpoint.name}): ${thrown(result.error, NO_REASON).message}`
+			: `HTTP ${result.status}`;
 		pool.failed(c.config, endpoint, reason);
 		const response = unreachable ? { error: reason } : { status: result.status, headers: result.headers, body: result.body };
 		recorder.attempt(response, turn + 1 < members.length ? reason : undefined);

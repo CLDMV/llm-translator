@@ -1,4 +1,24 @@
 /**
+ * A property of any value, `undefined` when there is none or reading it throws.
+ * @param {any} value - Anything.
+ * @param {string} name - Property name.
+ * @returns {unknown} The property.
+ */
+export function property(value: any, name: string): unknown;
+/**
+ * The `{ type, message }` of anything that can be thrown or rejected with: a stream source or a transport may throw `null`, a string or any other
+ * value. Never throws.
+ * @param {unknown} error - Whatever was thrown.
+ * @param {string} [fallback] - The message of a value that has none.
+ * @returns {{ type: string, message: string }} `type` is the value's `type` when that is a string, else `api_error`. `message` is the first of: the
+ * value's `message`, the value itself, the value's `code` (each only when it is a non-empty string), the value written out when it is a number,
+ * boolean, bigint or symbol, and `fallback`.
+ */
+export function thrown(error: unknown, fallback?: string): {
+    type: string;
+    message: string;
+};
+/**
  * Anthropic error type for an HTTP status.
  * @param {number} status - HTTP status code.
  * @returns {string} Anthropic error type.
@@ -142,3 +162,5 @@ export class TranslatorError extends Error {
         };
     };
 }
+/** The reason given for a failed request whose thrown value has no message. */
+export const NO_REASON: "no reason given";

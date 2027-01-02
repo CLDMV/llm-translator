@@ -50,12 +50,13 @@
  */
 import { randomBytes } from "node:crypto";
 import { AsyncResource } from "node:async_hooks";
-import { TranslatorError } from "./errors.mjs";
+import { TranslatorError, NO_REASON, property, thrown } from "./errors.mjs";
 import { resolve } from "./route.mjs";
 import { combine, deliver } from "./usage.mjs";
 import { emit } from "./events.mjs";
 import { split, streamer } from "./citemarks.mjs";
 import { normalize as normalizeMcp } from "./mcp.mjs";
+import { closing } from "./source.mjs";
 
 /**
  * @typedef {object} ServerToolExecutor
@@ -452,8 +453,9 @@ export async function execute(call, plan, state) {
 		if (out.container?.id !== undefined) state.container = out.container;
 		return done(out.type ?? resultType, out.content);
 	} catch (cause) {
-		const code = typeof cause?.code === "string" && /^[a-z_]+$/.test(cause.code) ? cause.code : "unavailable";
-		return problem(code, `${call.name} failed: ${cause?.message ?? cause}`);
+		const given = property(cause, "code");
+		const code = typeof given === "string" && /^[a-z_]+$/.test(given) ? given : "unavailable";
+		return problem(code, `${call.name} failed: ${thrown(cause, NO_REASON).message}`);
 	}
 }
 
@@ -577,7 +579,8 @@ export async function run({ body, plan, options, send: direct, warn, c }) {
 		if (stream ? first.stream !== undefined : first.status === 200) {
 			if (!stream) return attach(await collected({ first, ask, plan, state }));
 			handed = true;
-			return attach({ status: 200, headers: first.headers, stream: streaming({ first, ask, plan, state, finish }) });
+			const rounds = streaming({ first, ask, plan, state, finish });
+			return attach({ status: 200, headers: first.headers, stream: closing(rounds, [first.stream], finish) });
 		}
 		return attach(first);
 	} finally {

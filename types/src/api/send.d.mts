@@ -3,11 +3,13 @@
  *
  * Every reply, including error replies, carries a non-enumerable `usage` property: a `Promise` of the usage report that never rejects.
  * For JSON and error replies it is already settled. For a stream reply it settles when the stream ends, throws or is returned early
- * (`break` or `return()`); a stream nobody iterates never settles. `onUsage` is called with the same report exactly once, also when
- * `send` throws (for example when the caller aborted). The report is `{ input_tokens, output_tokens, cache_read_input_tokens,
+ * (`break` or `return()`); a stream nobody iterates never settles. Closing a stream early, also before its first read, cancels the
+ * upstream's response body. While a read is pending on a silent upstream, `return()` waits for that read; aborting the `signal` stops it at
+ * once. `onUsage` is called with the same report exactly once, also when `send` throws (for example when the caller aborted). The report is `{ input_tokens, output_tokens, cache_read_input_tokens,
  * cache_creation_input_tokens, reported, complete, reason, model, requested, upstream, front, stream }`: token fields are numbers or
  * `null` (never 0 for unknown), `reported` is false when the upstream carried no usage, `complete` is true only for a reply that finished
- * normally and `reason` is `"done"`, `"aborted"`, `"error"` or `"upstream_error"`. A stream that ends early reports the usage seen so far.
+ * normally and `reason` is `"done"`, `"aborted"`, `"error"` or `"upstream_error"`. A stream that ends early reports the usage seen so far. A stream the consumer returns
+ * early is `"done"` when its end marker had been read and nothing failed, `"error"` when a failure had been read, and `"aborted"` otherwise.
  *
  * When a converted reply's upstream did not report a side of the usage (input or output; all zero counts as not reported), the
  * client-protocol reply carries an estimate for that side instead of zero: the server tokenizer's count when the driver has one (not

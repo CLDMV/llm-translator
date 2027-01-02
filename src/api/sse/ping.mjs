@@ -19,6 +19,7 @@
  */
 import { context } from "../../lib/runtime.mjs";
 import { withPings } from "../../lib/ping.mjs";
+import { closing, release } from "../../lib/source.mjs";
 import { resolve } from "../../lib/settings.mjs";
 
 /**
@@ -36,7 +37,10 @@ import { resolve } from "../../lib/settings.mjs";
 export function ping(events, options = {}) {
 	const front = options.front ?? context.config.front;
 	const interval = options.interval ?? resolve(context.config.settings).pingInterval;
-	if (front !== "anthropic") return withPings(events, interval, { comment: "ping" });
+	// A stream closed before its first read never started the loop that closes `events`. One that did start closes it without waiting (see
+	// `withPings`), so `events` is not listed as a source, which would be waited for.
+	const wrap = (pings) => closing(pings, [], () => release(events));
+	if (front !== "anthropic") return wrap(withPings(events, interval, { comment: "ping" }));
 	const open = new Map();
 	async function* watched() {
 		for await (const event of events) {
@@ -45,7 +49,7 @@ export function ping(events, options = {}) {
 			yield event;
 		}
 	}
-	return withPings(watched(), interval, () => keepAlive(open));
+	return wrap(withPings(watched(), interval, () => keepAlive(open)));
 }
 
 /**

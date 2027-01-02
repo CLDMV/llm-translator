@@ -25,6 +25,7 @@ import { ALIASES, canonical } from "./protocol.mjs";
 import { host as vertexHost, regionFor } from "./vertex.mjs";
 import { defaultUrl } from "./bedrock.mjs";
 import * as serverTools from "./servertools.mjs";
+import { DEFAULTS } from "./settings.mjs";
 
 /**
  * @typedef {object} UpstreamConfig
@@ -143,6 +144,41 @@ export function endpoint(entry, index, globalSettings) {
 		probed: {},
 		health: pool.health()
 	};
+}
+
+// Every top-level key of the translator config that is read somewhere (`silent` by the CLI, `slothlet` by `createTranslator`).
+const KEYS = new Set([
+	"front",
+	"upstreams",
+	"upstream",
+	"aliases",
+	"efforts",
+	"pool",
+	"settings",
+	"detect",
+	"detectTimeout",
+	"transport",
+	"logs",
+	"capture",
+	"events",
+	"onEvent",
+	"silent",
+	"serverTools",
+	"slothlet"
+]);
+
+/**
+ * The top-level keys of a config that nothing reads, with the warning text for each. A key set to `undefined` counts as absent.
+ * @param {any} config - Raw config passed to `createTranslator`.
+ * @returns {{key: string, message: string}[]} One entry per unknown key.
+ */
+export function unknown(config) {
+	return Object.keys(config)
+		.filter((key) => !KEYS.has(key) && config[key] !== undefined)
+		.map((key) => {
+			const hint = Object.hasOwn(DEFAULTS, key) ? ': it is a setting, so put it under "settings"' : "";
+			return { key, message: `Unknown config key ${JSON.stringify(key)} is ignored${hint}` };
+		});
 }
 
 /**

@@ -18,6 +18,8 @@
  * delivers one normalized report per request.
  * @module @cldmv/llm-translator/lib/usage
  */
+import { NO_REASON, thrown } from "./errors.mjs";
+
 /**
  * @typedef {object} UsageReport
  * @property {number | null} input_tokens - Prompt tokens that were not served from cache, or null when unknown.
@@ -99,9 +101,11 @@ function usageChunk(data) {
  */
 export function deliver(report, onUsage, warn) {
 	try {
-		Promise.resolve(onUsage?.(report)).catch((cause) => warn(`onUsage rejected: ${cause?.message ?? cause}`, { kind: "rejected" }));
+		Promise.resolve(onUsage?.(report)).catch((cause) =>
+			warn(`onUsage rejected: ${thrown(cause, NO_REASON).message}`, { kind: "rejected" })
+		);
 	} catch (cause) {
-		warn(`onUsage threw: ${cause?.message ?? cause}`, { kind: "threw" });
+		warn(`onUsage threw: ${thrown(cause, NO_REASON).message}`, { kind: "threw" });
 	}
 }
 
@@ -145,7 +149,7 @@ export function combine(reports, lead = -1) {
  * @param {{front: "anthropic" | "openai", requested: string | null, model: string | null, upstream: string | null, stream: boolean}} meta - Request facts; `model` and `upstream` may be filled in later.
  * @param {((report: UsageReport) => any) | undefined} onUsage - Caller's callback.
  * @param {(message: string, details: {kind: "threw" | "rejected"}) => void} warn - Receives a message when `onUsage` throws or rejects.
- * @returns {{meta: any, usage: Promise<UsageReport>, json: (body: any) => void, event: (data: any) => void, finish: (reason: UsageReport["reason"]) => void, estimate: (counts: {input_tokens: number | null, output_tokens: number | null}) => void, source: (read: (() => any) | null, protocol?: "openai" | "folded") => void, track: (source: AsyncIterable<any>, signal?: AbortSignal, hide?: boolean) => any}} Meter.
+ * @returns {{meta: any, usage: Promise<UsageReport>, json: (body: any) => void, event: (data: any) => void, finish: (reason: UsageReport["reason"]) => void, estimate: (counts: {input_tokens: number | null, output_tokens: number | null}) => void, source: (read: (() => any) | null, protocol?: "openai" | "folded") => void, track: (source: AsyncIterable<any>, signal?: AbortSignal, hide?: boolean, lost?: (failure?: any, threw?: boolean) => void) => any}} Meter.
  */
 export function meter(meta, onUsage, warn) {
 	/** @type {Record<string, number | null>} */
@@ -236,15 +240,25 @@ export function meter(meta, onUsage, warn) {
 		},
 		/**
 		 * Wrap a client event stream: every event passes through unchanged, the report is delivered when the stream ends, throws or
-		 * is returned early.
+		 * is returned early. A stream returned early is reported as `done` when its terminal marker had passed without a failure, as `error`
+		 * when a failure had passed, and otherwise as `aborted`.
 		 * @param {AsyncIterable<any>} source - Client events.
 		 * @param {AbortSignal} [signal] - The request's abort signal.
 		 * @param {boolean} [hide] - Drop the final usage-only chunk from what the consumer sees (it is still metered).
+		 * @param {(failure?: any, threw?: boolean) => void} [lost] - Called at most once when the upstream fails the stream, never after an abort or once the
+		 * consumer has closed it: with the in-band error event when one passes, with the thrown value and `true` when the source throws, and with
+		 * nothing when the stream ends without its terminal marker.
 		 * @returns {any} Equivalent async iterator. A stream that ends without its terminal marker is reported as `error`.
 		 */
-		track(source, signal, hide = false) {
+		track(source, signal, hide = false, lost) {
 			const inner = source[Symbol.asyncIterator]();
 			const self = this;
+			let told = false;
+			const lose = (failure, threw = false) => {
+				if (told || done || signal?.aborted) return;
+				told = true;
+				lost?.(failure, threw);
+			};
 			return {
 				[Symbol.asyncIterator]() {
 					return this;
@@ -253,20 +267,26 @@ export function meter(meta, onUsage, warn) {
 					try {
 						for (;;) {
 							const step = await inner.next();
-							if (step.done) finish(terminal ? "done" : "error");
-							else {
+							if (step.done) {
+								if (!terminal) lose();
+								finish(terminal ? "done" : "error");
+							} else {
 								self.event(step.value?.data);
+								// Said as the error passes: the consumer may stop reading right after it.
+								if (failed) lose(step.value.data);
 								if (hide && usageChunk(step.value?.data)) continue;
 							}
 							return step;
 						}
 					} catch (cause) {
+						lose(cause, true);
 						finish(signal?.aborted ? "aborted" : "error");
 						throw cause;
 					}
 				},
 				async return(value) {
-					finish("aborted");
+					// A consumer that stops after the end marker or after a failure has not aborted anything.
+					finish(terminal ? "done" : failed ? "error" : "aborted");
 					return inner.return ? inner.return(value) : { done: true, value };
 				},
 				async throw(cause) {

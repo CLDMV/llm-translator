@@ -117,6 +117,9 @@ export async function run(jobs, job, { snapshot, sending, toResponse, toEvents, 
 			} else {
 				last = await toResponse(result.body);
 			}
+		} else {
+			// Cancelled while the request was out: a stream nobody will read is closed, so that its usage report is delivered.
+			await result.stream?.return?.();
 		}
 	} catch (error) {
 		last = snapshot("failed", { error: failureOf(error) });

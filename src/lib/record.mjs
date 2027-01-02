@@ -21,9 +21,10 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { items } from "./source.mjs";
+import { closing, items } from "./source.mjs";
 import { createDecoder } from "./eventstream.mjs";
 import { warn } from "./warn.mjs";
+import { NO_REASON, thrown } from "./errors.mjs";
 
 /** Most characters of a stream kept per exchange, for the raw upstream text and for the client events each. */
 export const STREAM_LIMIT = 1_000_000;
@@ -82,9 +83,31 @@ const OFF = {
 };
 
 /**
+ * Take a body for a record: its JSON text as it is now, so that no later change to the object shows in the record. This only reads the
+ * body, and only with capture on. It never throws.
+ * @param {any} config - Normalized config.
+ * @param {any} body - Body of a request.
+ * @param {string} [text] - The JSON text of the body when the caller already made it (what it sends): it is used as it is.
+ * @returns {{text?: string, failed?: string, told?: boolean} | undefined} Nothing with capture off. Else `text`, or `failed` with the reason when JSON cannot write the body (a cycle, a BigInt, a getter or `toJSON` that throws); `start` sets `told` once it has reported that.
+ */
+export function take(config, body, text) {
+	if (!config.capture) return undefined;
+	if (text !== undefined) return { text };
+	try {
+		return { text: JSON.stringify(body) };
+	} catch (cause) {
+		try {
+			return { failed: String(cause instanceof Error ? cause.message : cause) };
+		} catch {
+			return { failed: "the reason could not be read" };
+		}
+	}
+}
+
+/**
  * Begin the record of one exchange. With `capture` unset this returns a stand-in that does nothing.
  * @param {{config: any, state: any}} ctx - Translator `{ config, state }`.
- * @param {{body: any, sent: any, front: string, requested: string | null, headers?: Record<string, string>, log?: any, exchange?: string | null, attempt: number}} exchange - Client body, the upstream request (result of `request`), front, the logger of the request, and where this attempt sits: `exchange` is the id of the first attempt of the request (omit it for the first attempt) and `attempt` the 1-based number.
+ * @param {{client?: any, upstream?: any, sent: any, front: string, requested: string | null, headers?: Record<string, string>, log?: any, exchange?: string | null, attempt: number}} exchange - The client body and the upstream body as `take` gave them (the record holds its own copy parsed from the text, or null when there is none), the upstream request (result of `request`), front, the logger of the request, and where this attempt sits: `exchange` is the id of the first attempt of the request (omit it for the first attempt) and `attempt` the 1-based number.
  * @returns {{on: boolean, id: string, raw: (source: any, frames?: "invoke" | "converse") => any, events: (source: any) => any, reply: (status: number, headers: Record<string, string>, body: any) => void, attempt: (response: any, failover?: string) => void}} Recorder: `id` is the record id (pass it as `exchange` for the later attempts), `raw` taps the upstream stream (for a stream of Amazon event stream frames, pass which API it comes from and the record holds the decoded events as Server-Sent Events text instead of the binary frames), `events` taps the client events and writes the record when the stream ends, `reply` writes the record of a non-stream reply, `attempt` writes the record of an attempt that did not produce the reply (`failover` is the reason the request moved on to the next endpoint, absent for the final failure).
  */
 export function start({ config, state }, exchange) {
@@ -93,6 +116,12 @@ export function start({ config, state }, exchange) {
 	const { sent } = exchange;
 	const id = randomBytes(6).toString("hex");
 	const time = Date.now();
+	/**
+	 * The record's own data of a body taken with `take`.
+	 * @param {{text?: string} | undefined} taken - Result of `take`.
+	 * @returns {any} Parsed body, or null.
+	 */
+	const parsed = (taken) => (taken?.text === undefined ? null : JSON.parse(taken.text));
 	const record = {
 		time,
 		id,
@@ -103,8 +132,8 @@ export function start({ config, state }, exchange) {
 		model: sent.body?.model ?? null,
 		endpoint: sent.upstream,
 		stream: sent.state.stream,
-		client: { body: exchange.body },
-		upstream: { url: sent.url, headers: redact(sent.headers), body: sent.body },
+		client: { body: null },
+		upstream: { url: sent.url, headers: redact(sent.headers), body: null },
 		response: {}
 	};
 	let raw = "";
@@ -117,6 +146,9 @@ export function start({ config, state }, exchange) {
 	 * @returns {void}
 	 */
 	const emit = () => {
+		// Parsed only now, so an open stream holds the texts and not the data as well.
+		record.client.body = parsed(exchange.client);
+		record.upstream.body = parsed(exchange.upstream);
 		try {
 			if (typeof sink === "function") {
 				const result = sink(record);
@@ -135,17 +167,19 @@ export function start({ config, state }, exchange) {
 	 * @returns {void}
 	 */
 	const problem = (cause) => {
-		warn(
-			config,
-			state,
-			`Could not capture the exchange (${cause instanceof Error ? cause.message : String(cause)}); the reply is not affected`,
-			{
-				type: "warning",
-				kind: "capture",
-				log: exchange.log
-			}
-		);
+		warn(config, state, `Could not capture the exchange (${thrown(cause, NO_REASON).message}); the reply is not affected`, {
+			type: "warning",
+			kind: "capture",
+			log: exchange.log
+		});
 	};
+	// A body the record cannot hold is reported once per request: every attempt is given the same `client`, which remembers it.
+	const { client, upstream } = exchange;
+	const failed = client?.failed ?? upstream?.failed;
+	if (failed !== undefined && !client.told) {
+		client.told = true;
+		problem(failed);
+	}
 	return {
 		on: true,
 		id,
@@ -187,7 +221,15 @@ export function start({ config, state }, exchange) {
 			})();
 		},
 		events(source) {
-			return (async function* () {
+			/**
+			 * Finish the record with what the stream carried.
+			 * @returns {void}
+			 */
+			const settle = () => {
+				record.response = { status: 200, headers: redact(exchange.headers), raw, events, truncated };
+				emit();
+			};
+			const recorded = (async function* () {
 				try {
 					for await (const event of items(source)) {
 						if (seen <= STREAM_LIMIT) {
@@ -199,10 +241,10 @@ export function start({ config, state }, exchange) {
 						yield event;
 					}
 				} finally {
-					record.response = { status: 200, headers: redact(exchange.headers), raw, events, truncated };
-					emit();
+					settle();
 				}
 			})();
+			return closing(recorded, [source], settle);
 		},
 		reply(status, headers, body) {
 			record.response = { status, headers: redact(headers), body };

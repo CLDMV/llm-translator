@@ -18,7 +18,7 @@
  */
 
 import { resolve } from "../../../../../../../lib/settings.mjs";
-import { TranslatorError, openaiToAnthropicType, rewriteContextOverflow } from "../../../../../../../lib/errors.mjs";
+import { TranslatorError, openaiToAnthropicType, rewriteContextOverflow, thrown } from "../../../../../../../lib/errors.mjs";
 import { isComplete } from "../../../../../../../lib/arguments.mjs";
 import { messageId, anthropicToolId, restoreName, toolsetOf } from "../../../../../../../lib/ids.mjs";
 import { sign, reasoningOf, reasoningKey, detailsText, mergeDetail, createThinkSplitter } from "../../../../../../../lib/thinking.mjs";
@@ -283,7 +283,9 @@ export async function* stream(source, state, settings) {
 			if (typeof choice.stop_reason === "string") matchedStop = choice.stop_reason;
 		}
 	} catch (error) {
-		yield error instanceof TranslatorError ? fail(error.type, error.message) : fail("api_error", error.message);
+		const { type, message } = thrown(error);
+		// Only a TranslatorError's type is a Messages error type.
+		yield fail(error instanceof TranslatorError ? type : "api_error", message);
 		return;
 	}
 
