@@ -1011,7 +1011,7 @@ function choiceOf(candidate, index, options) {
 	}
 	const message = { role: "assistant", content: text };
 	if (thought !== "") message[options.field] = thought;
-	const cited = options.citations === "none" ? [] : gather.citations(candidate ?? {});
+	const cited = options.citations === "none" ? [] : gather.citations(candidate);
 	if (cited.length > 0) message.annotations = cited;
 	const { signatures } = gather.finish();
 	if (signatures.length > 0) message.reasoning_details = signatures;
