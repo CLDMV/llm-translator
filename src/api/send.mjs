@@ -18,7 +18,7 @@
  * @module @cldmv/llm-translator/send
  */
 import { context, self } from "../lib/runtime.mjs";
-import { TranslatorError } from "../lib/errors.mjs";
+import { NO_REASON, TranslatorError, thrown } from "../lib/errors.mjs";
 import * as http from "../lib/http.mjs";
 import * as images from "../lib/images.mjs";
 import * as tools from "../lib/tools.mjs";
@@ -138,7 +138,7 @@ export async function send(body, options = {}) {
 		if (nested) throw cause;
 		if (!(cause instanceof TranslatorError)) {
 			if (!options.signal?.aborted) {
-				emit(captured, { type: "error", kind: "exception", level: "error", message: String(cause?.message ?? cause), log: options.log });
+				emit(captured, { type: "error", kind: "exception", level: "error", message: thrown(cause, NO_REASON).message, log: options.log });
 			}
 			meter.finish(options.signal?.aborted ? "aborted" : "error");
 			throw cause;
@@ -613,7 +613,7 @@ async function call(transport, upstream, signal, limits = null) {
 		});
 	} catch (cause) {
 		if (signal?.aborted) throw cause;
-		const why = late ? `no response headers within ${limits.headersTimeout} ms` : cause.message;
+		const why = late ? `no response headers within ${limits.headersTimeout} ms` : thrown(cause, NO_REASON).message;
 		throw new TranslatorError(`Could not reach the upstream (${upstream.upstream}): ${why}`, {
 			code: "upstream_unreachable",
 			status: 502,

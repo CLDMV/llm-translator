@@ -22,7 +22,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { TranslatorError } from "./errors.mjs";
+import { NO_REASON, TranslatorError, thrown } from "./errors.mjs";
 
 /** The OAuth scope Vertex AI needs. */
 export const SCOPE = "https://www.googleapis.com/auth/cloud-platform";
@@ -211,7 +211,7 @@ async function fetchToken(transport, url, init, timeout) {
 		res = await transport(url, { redirect: "error", ...init, ...(timeout > 0 ? { signal: AbortSignal.timeout(timeout) } : {}) });
 		text = await res.text();
 	} catch (cause) {
-		throw failure(`Google token request to ${url} failed: ${cause.message}`, 502);
+		throw failure(`Google token request to ${url} failed: ${thrown(cause, NO_REASON).message}`, 502);
 	}
 	let body = null;
 	try {

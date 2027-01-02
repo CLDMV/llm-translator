@@ -19,6 +19,7 @@
  */
 import * as http from "./http.mjs";
 import { emit } from "./events.mjs";
+import { thrown } from "./errors.mjs";
 import { pick } from "./route.mjs";
 
 /**
@@ -47,7 +48,7 @@ async function run(c, endpoint, driver, signal) {
 		record.readyReason = null;
 	} else if (result.status === 0 || result.status >= 500) {
 		record.ready = false;
-		record.readyReason = result.status === 0 ? String(result.error?.message ?? "no answer") : `HTTP ${result.status}`;
+		record.readyReason = result.status === 0 ? thrown(result.error, "no answer").message : `HTTP ${result.status}`;
 	} else {
 		record.ready = null;
 		record.readyReason = null;
