@@ -28,4 +28,16 @@ describe("restoring the model name of a pass-through stream", () => {
 			"[DONE]"
 		]);
 	});
+
+	it.each([
+		["no model", {}],
+		["an empty model", { model: "" }],
+		["a null model", { model: null }]
+	])("keeps the upstream's own name when the request had %s", async (_, named) => {
+		const api = await make({ front: "openai", upstreams: [{ url: "http://a.test", backend: "openai", api: "chat" }], detect: false });
+		const { state } = await api.request({ ...named, stream: true, messages: [{ role: "user", content: "hi" }] });
+		const chunk = { model: "real", choices: [{ index: 0, delta: { content: "a" } }] };
+		const events = await collect(api.stream(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, state));
+		expect(events.map((event) => event.data)).toEqual([chunk, "[DONE]"]);
+	});
 });
