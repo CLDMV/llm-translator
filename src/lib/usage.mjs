@@ -18,6 +18,8 @@
  * delivers one normalized report per request.
  * @module @cldmv/llm-translator/lib/usage
  */
+import { NO_REASON, thrown } from "./errors.mjs";
+
 /**
  * @typedef {object} UsageReport
  * @property {number | null} input_tokens - Prompt tokens that were not served from cache, or null when unknown.
@@ -99,9 +101,11 @@ function usageChunk(data) {
  */
 export function deliver(report, onUsage, warn) {
 	try {
-		Promise.resolve(onUsage?.(report)).catch((cause) => warn(`onUsage rejected: ${cause?.message ?? cause}`, { kind: "rejected" }));
+		Promise.resolve(onUsage?.(report)).catch((cause) =>
+			warn(`onUsage rejected: ${thrown(cause, NO_REASON).message}`, { kind: "rejected" })
+		);
 	} catch (cause) {
-		warn(`onUsage threw: ${cause?.message ?? cause}`, { kind: "threw" });
+		warn(`onUsage threw: ${thrown(cause, NO_REASON).message}`, { kind: "threw" });
 	}
 }
 

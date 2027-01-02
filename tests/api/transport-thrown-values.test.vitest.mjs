@@ -24,6 +24,16 @@ import path from "node:path";
 import * as aws from "../../src/lib/aws-credentials.mjs";
 import * as google from "../../src/lib/google-auth.mjs";
 import { weave } from "../../src/lib/fanout.mjs";
+import { create as createEvents, emit, on, open } from "../../src/lib/events.mjs";
+import { deliver } from "../../src/lib/usage.mjs";
+import { codeExecution } from "../../src/lib/codeexec.mjs";
+import { searxng } from "../../src/lib/websearch.mjs";
+import { execute } from "../../src/lib/servertools.mjs";
+import { prepare as prepareMcp } from "../../src/lib/mcptools.mjs";
+import { prepare as prepareImages } from "../../src/lib/gemini-images.mjs";
+import { load, reset as resetAudio } from "../../src/lib/gemini-audio.mjs";
+import { resolve as resolveDocuments } from "../../src/lib/document-urls.mjs";
+import { fetchUrl } from "../../src/lib/fetch-url.mjs";
 import { NO_REASON, thrown } from "../../src/lib/errors.mjs";
 import { completion } from "../helpers/fake-server.mjs";
 import { closeAll, collect, fakeTransport, make } from "../helpers/translator.mjs";
@@ -32,6 +42,8 @@ import { serviceAccount } from "../helpers/google.mjs";
 const dirs = [];
 afterEach(async () => {
 	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+	resetAudio();
 	await closeAll();
 	aws.reset();
 	google.reset();
@@ -51,8 +63,9 @@ const values = [
 	["undefined", undefined, NO_REASON],
 	["an empty string", "", NO_REASON],
 	["a string", "socket closed", "socket closed"],
-	["zero", 0, NO_REASON],
-	["a plain object", { code: "gone" }, NO_REASON],
+	["zero", 0, "0"],
+	["a plain object", { detail: "gone" }, NO_REASON],
+	["an object with only a code", { code: "gone" }, "gone"],
 	[
 		"an object whose message getter throws",
 		{
@@ -211,6 +224,7 @@ describe.each(values)("a transport that rejects with %s", (_name, value, reason)
 		});
 		const made = await api.batches.create({ requests: [{ custom_id: "one", params: hello }] }, { front: "anthropic" });
 		await vi.waitFor(async () => expect((await api.batches.get(made.id, { front: "anthropic" })).processing_status).toBe("ended"), {
+			timeout: 5000,
 			interval: 5
 		});
 		const row = JSON.parse((await api.batches.results(made.id, { front: "anthropic" })).trim());
@@ -237,7 +251,10 @@ describe.each(values)("a transport that rejects with %s", (_name, value, reason)
 			{ input_file_id: file.id, endpoint: "/v1/chat/completions", completion_window: "24h" },
 			{ front: "openai" }
 		);
-		await vi.waitFor(async () => expect((await api.batches.get(made.id, { front: "openai" })).status).toBe("failed"), { interval: 5 });
+		await vi.waitFor(async () => expect((await api.batches.get(made.id, { front: "openai" })).status).toBe("failed"), {
+			timeout: 5000,
+			interval: 5
+		});
 		const failed = await api.batches.get(made.id, { front: "openai" });
 		expect(failed.errors.data[0].message).toBe(reason);
 	});
@@ -254,7 +271,7 @@ describe.each(values)("a transport that rejects with %s", (_name, value, reason)
 		);
 		const seen = watch(api);
 		const made = await api.batches.create({ requests: [{ custom_id: "one", params: hello }] }, { front: "anthropic" });
-		await vi.waitFor(() => expect(seen.some((event) => event.kind === "batch")).toBe(true), { interval: 5 });
+		await vi.waitFor(() => expect(seen.some((event) => event.kind === "batch")).toBe(true), { timeout: 5000, interval: 5 });
 		expect(seen.find((event) => event.kind === "batch").message).toBe(`Batch ${made.id} failed: ${reason}`);
 	});
 
@@ -344,4 +361,266 @@ it("keeps the type of a thrown value in a woven stream", async () => {
 		)
 	);
 	expect(out[0].data.error.type).toBe("rate_limit_error");
+});
+
+it("gives the code of a connection that every address refused", async () => {
+	// What Node rejects with when a name has an IPv4 and an IPv6 address and both refuse.
+	const refused = Object.assign(new AggregateError([new Error("one"), new Error("two")], ""), { code: "ECONNREFUSED" });
+	const { api } = await farm({ a: reject(refused) });
+	const reply = await api.send(hello);
+	expect(reply.status).toBe(502);
+	expect(reply.body.error.message).toBe(unreachable("a", "ECONNREFUSED"));
+});
+
+it.each([
+	["a boolean", false, "false"],
+	["a bigint", 7n, "7"],
+	["a symbol", Symbol("gone"), "Symbol(gone)"],
+	["a value whose code is not a string", { code: 7 }, NO_REASON]
+])("words %s", (_name, value, message) => {
+	expect(thrown(value, NO_REASON).message).toBe(message);
+});
+
+it.each([
+	["null", null],
+	["a plain object", { detail: "gone" }]
+])("words the exception event of %s thrown inside a send", async (_name, value) => {
+	const api = await make({
+		upstreams: [{ url: "http://a.test", backend: "vllm", models: ["m"] }],
+		detect: false,
+		pool: { healthInterval: 0 },
+		transport: async () => ({
+			ok: true,
+			status: 200,
+			headers: new Headers({ "content-type": "application/json" }),
+			text: reject(value),
+			json: reject(value)
+		})
+	});
+	const seen = watch(api);
+	await expect(api.send(hello)).rejects.toBe(value);
+	expect(seen.find((event) => event.kind === "exception").message).toBe(NO_REASON);
+});
+
+it("ends a woven stream when reading the thrown value's type throws", async () => {
+	const value = {
+		get type() {
+			throw new Error("no");
+		}
+	};
+	const out = await collect(
+		weave(
+			[{ [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(value) }) }],
+			() => {},
+			() => {}
+		)
+	);
+	expect(out[0].data.error).toMatchObject({ type: "server_error", message: "Upstream stream failed" });
+	expect(out[1]).toEqual({ data: "[DONE]" });
+});
+
+describe.each(["anthropic", "openai"])("the server's error handler on the %s front", (front) => {
+	const path_ = front === "openai" ? "/v1/chat/completions" : "/v1/messages";
+	const post = async (value) => {
+		const api = await make({
+			front,
+			upstreams: [{ url: "http://a.test", backend: "vllm", models: ["m"] }],
+			detect: false,
+			pool: { healthInterval: 0 },
+			transport: async () => ({
+				ok: true,
+				status: 200,
+				headers: new Headers({ "content-type": "application/json" }),
+				text: reject(value),
+				json: reject(value)
+			})
+		});
+		const seen = watch(api);
+		const server = await api.server.start({ port: 0, front });
+		const res = await fetch(new URL(path_, server.url), {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(hello)
+		});
+		return { res, body: await res.json(), route: seen.find((event) => event.kind === "route") };
+	};
+	const shape = front === "openai" ? { error: { message: "Internal server error" } } : { type: "error" };
+
+	it.each([
+		["null", null, NO_REASON],
+		["undefined", undefined, NO_REASON],
+		["a plain object", { detail: "secret" }, NO_REASON],
+		["a string", "secret text", "secret text"]
+	])("answers 500 without the thrown text for %s, and reports it", async (_name, value, message) => {
+		const { res, body, route } = await post(value);
+		expect(res.status).toBe(500);
+		expect(body).toMatchObject(shape);
+		expect(body.error.message).toBe("Internal server error");
+		expect(JSON.stringify(body)).not.toContain("secret");
+		expect(route).toMatchObject({ message, status: 500 });
+	});
+
+	it.each([
+		["no message", { statusCode: 400 }, "Request failed"],
+		["a message", { statusCode: 400, message: "too big" }, "too big"]
+	])("answers a 4xx with a message for a value with %s", async (_name, value, message) => {
+		const { res, body } = await post(value);
+		expect(res.status).toBe(400);
+		expect(body.error.message).toBe(message);
+	});
+});
+
+describe.each([
+	["null", null],
+	["a plain object", { detail: "gone" }]
+])("a thrown %s elsewhere", (_name, value) => {
+	it("is worded when a stream fails after it started", async () => {
+		const api = await make({
+			front: "openai",
+			upstreams: [{ url: "http://a.test", backend: "vllm", api: "openai", models: ["m"] }],
+			detect: false,
+			pool: { healthInterval: 0 },
+			transport: async () =>
+				new Response(new ReadableStream({ pull: (controller) => controller.error(value) }), {
+					headers: { "content-type": "text/event-stream" }
+				})
+		});
+		const seen = watch(api);
+		const server = await api.server.start({ port: 0, front: "openai" });
+		const res = await fetch(new URL("/v1/chat/completions", server.url), {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ ...hello, stream: true })
+		});
+		await res.text();
+		expect(seen.find((event) => event.kind === "route").message).toBe(NO_REASON);
+	});
+
+	it("is worded when the authorize hook throws it", async () => {
+		const { api } = await farm({ a: () => ({ body: completion("ok") }) });
+		const seen = watch(api);
+		const server = await api.server.start({ port: 0, authorize: reject(value) });
+		const res = await fetch(new URL("/v1/messages", server.url), {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(hello)
+		});
+		expect(res.status).toBe(401);
+		expect(seen.find((event) => event.kind === "route").message).toBe(NO_REASON);
+	});
+
+	it("is worded when an event listener fails", () => {
+		const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const state = { events: createEvents(), warned: new Set() };
+		open(state.events, true);
+		on(state.events, "error", () => {
+			throw value;
+		});
+		emit({ config: {}, state }, { type: "error", level: "info", message: "x" });
+		expect(warned).toHaveBeenCalledWith(`[llm-translator] Event listener for "error" failed: ${NO_REASON}`);
+	});
+
+	it("is worded when onUsage throws or rejects", async () => {
+		const said = [];
+		const warn = (message) => said.push(message);
+		deliver(
+			{},
+			() => {
+				throw value;
+			},
+			warn
+		);
+		deliver({}, reject(value), warn);
+		await vi.waitFor(() => expect(said).toHaveLength(2), { timeout: 5000, interval: 5 });
+		expect(said.sort()).toEqual([`onUsage rejected: ${NO_REASON}`, `onUsage threw: ${NO_REASON}`]);
+	});
+
+	it("is worded when listing an MCP server's tools fails", async () => {
+		const server = { label: "docs", ready: Promise.resolve(), client: { list: reject(value) } };
+		const { prefix } = await prepareMcp({
+			plan: { servers: [server], names: new Map() },
+			tools: new Map(),
+			hosted: new Map(),
+			messages: [],
+			signal: undefined,
+			announce: () => {}
+		});
+		expect(prefix[0].error).toBe(NO_REASON);
+	});
+
+	it("is worded when the code execution sandbox or the file store fails", async () => {
+		const tool = { type: "code_execution_20250522", name: "code_execution" };
+		const details = { tool, name: "code_execution" };
+		const failing = codeExecution({ sandbox: { name: "fake", run: reject(value) } });
+		await expect(failing.run({ code: "1" }, details)).rejects.toMatchObject({ code: "unavailable", message: NO_REASON });
+		const producing = codeExecution({
+			sandbox: { name: "fake", run: async () => ({ files: [{ data: "aGk=" }] }) }
+		});
+		await expect(producing.run({ code: "1" }, { ...details, files: { put: reject(value) } })).rejects.toMatchObject({
+			code: "unavailable",
+			message: NO_REASON
+		});
+	});
+
+	it("is worded when a SearXNG request fails", async () => {
+		vi.stubGlobal("fetch", reject(value));
+		await expect(searxng({ url: "http://search.test" }).search("q", { count: 1 })).rejects.toMatchObject({
+			message: `SearXNG request failed: ${NO_REASON}`
+		});
+	});
+
+	it("is worded when a server tool's executor fails", async () => {
+		const said = [];
+		const tool = { type: "web_search_20250305", name: "web_search" };
+		const plan = { tools: new Map([["web_search", { tool, executor: { run: reject(value) } }]]) };
+		await execute({ name: "web_search", input: {} }, plan, {
+			used: new Map(),
+			counts: {},
+			context: {},
+			announce: (spec) => said.push(spec)
+		});
+		expect(said[0]).toMatchObject({ kind: "unavailable", message: `web_search failed: ${NO_REASON}` });
+	});
+
+	it("is worded when an image cannot be fetched", async () => {
+		const said = [];
+		await prepareImages(
+			{ messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "https://example.com/a.gif" } }] }] },
+			{ options: {}, report: (event) => said.push(event), fetch: reject(value) }
+		);
+		expect(said[0].message).toContain(NO_REASON);
+	});
+
+	it("is worded when an audio encoder cannot be loaded", async () => {
+		await expect(load("mp3", reject(value))).rejects.toMatchObject({ message: expect.stringContaining(NO_REASON) });
+	});
+
+	it("is worded when a document cannot be fetched", async () => {
+		const said = [];
+		const document = { type: "document", source: { type: "url", url: "https://example.com/a.pdf" } };
+		await resolveDocuments(
+			{ messages: [{ role: "user", content: [document] }] },
+			{ options: {}, report: (event) => said.push(event), fetch: reject(value) }
+		);
+		expect(said[0].message).toContain(NO_REASON);
+	});
+
+	it("is worded when a download fails in the lookup, on the connection or by the caller's abort", async () => {
+		const url = "https://files.example.com/a.pdf";
+		const options = { allow: ["*"], maxBytes: 100, maxRedirects: 0, timeout: 5000, allowPrivate: true, types: ["application/pdf"] };
+		await expect(fetchUrl(url, options, { lookup: reject(value) })).rejects.toMatchObject({
+			kind: "dns",
+			detail: `lookup of files.example.com: ${NO_REASON}`
+		});
+		const request = () => {
+			throw value;
+		};
+		await expect(
+			fetchUrl(url, options, { lookup: async () => [{ address: "10.0.0.10", family: 4 }], modules: { https: { request } } })
+		).rejects.toMatchObject({ kind: "network", detail: NO_REASON });
+		const abort = new AbortController();
+		const pending = fetchUrl(url, { ...options, signal: abort.signal }, { lookup: () => new Promise(() => {}) });
+		abort.abort(value);
+		await expect(pending).rejects.toMatchObject({ kind: "network", detail: NO_REASON });
+	});
 });

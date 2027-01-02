@@ -43,7 +43,7 @@ const values = [
 	["undefined", undefined, FALLBACK],
 	["a string", "socket closed", "socket closed"],
 	["an empty string", "", FALLBACK],
-	["a number", 42, FALLBACK],
+	["a number", 42, "42"],
 	["an object without a message", { reason: "gone" }, FALLBACK],
 	["an object with an object message", { message: { reason: "gone" } }, FALLBACK],
 	["an object with a null-prototype message", { message: Object.create(null) }, FALLBACK],
@@ -146,7 +146,7 @@ describe("thrown", () => {
 	it("takes a string type and message from any value", () => {
 		expect(thrown({ type: "overloaded_error", message: "busy" })).toEqual({ type: "overloaded_error", message: "busy" });
 		expect(thrown({ type: 7, message: 7 })).toEqual({ type: "api_error", message: FALLBACK });
-		expect(thrown(Symbol("x"))).toEqual({ type: "api_error", message: FALLBACK });
+		expect(thrown(Symbol("x"))).toEqual({ type: "api_error", message: "Symbol(x)" });
 	});
 
 	it("keeps an empty string type", () => {

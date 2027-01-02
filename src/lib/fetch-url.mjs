@@ -25,6 +25,7 @@ import dns from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
+import { NO_REASON, property, thrown } from "./errors.mjs";
 
 /** Content types a fetched document may have, and the media type each is stored as. */
 const TYPES = new Map([
@@ -171,7 +172,11 @@ async function vet(url, options, resolver) {
 		try {
 			addresses = await resolver(host);
 		} catch (cause) {
-			throw new FetchError("dns", "the host name could not be resolved", `lookup of ${host}: ${cause.code ?? cause.message}`);
+			throw new FetchError(
+				"dns",
+				"the host name could not be resolved",
+				`lookup of ${host}: ${property(cause, "code") ?? thrown(cause, NO_REASON).message}`
+			);
 		}
 	}
 	if (!Array.isArray(addresses) || addresses.length === 0)
@@ -269,9 +274,9 @@ export async function fetchUrl(input, options, deps = {}) {
 		if (abort.signal.aborted) {
 			// A timeout reaches here as a FetchError above; what is left is the caller's own abort.
 			const reason = abort.signal.reason;
-			throw new FetchError("network", "the download was cancelled", String(reason?.message ?? reason));
+			throw new FetchError("network", "the download was cancelled", thrown(reason, NO_REASON).message);
 		}
-		throw new FetchError("network", "the connection failed", String(cause?.code ?? cause?.message ?? cause));
+		throw new FetchError("network", "the connection failed", String(property(cause, "code") ?? thrown(cause, NO_REASON).message));
 	} finally {
 		clearTimeout(timer);
 		options.signal?.removeEventListener("abort", relay);

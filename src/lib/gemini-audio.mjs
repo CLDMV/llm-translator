@@ -17,7 +17,7 @@
  * @fileoverview Audio encoders for Gemini's audio output: Gemini returns raw 16-bit PCM, and this turns it into MP3 (`wasm-media-encoders`), Opus in an Ogg container (`opusscript` and a small Ogg writer) or FLAC (`libflacjs`). The encoder packages are optional peer dependencies and loaded lazily, like `@napi-rs/canvas` in `lib/pdf.mjs`: `load` is awaited when a request asks for a format, so an encoder that is missing is a clear error before anything is sent, and `encode` itself is synchronous.
  * @module @cldmv/llm-translator/lib/gemini-audio
  */
-import { TranslatorError } from "./errors.mjs";
+import { TranslatorError, NO_REASON, thrown } from "./errors.mjs";
 
 /** The package each encoded format needs. */
 const PACKAGES = { mp3: "wasm-media-encoders", opus: "opusscript", flac: "libflacjs" };
@@ -68,7 +68,7 @@ export async function load(format, importer = (name) => import(name)) {
 			loaded.flac = { Flac, Encoder: encoder.Encoder };
 		}
 	} catch (cause) {
-		throw unavailable(format, String(cause?.message ?? cause));
+		throw unavailable(format, thrown(cause, NO_REASON).message);
 	}
 }
 

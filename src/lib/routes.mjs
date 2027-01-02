@@ -18,7 +18,7 @@
  * @module @cldmv/llm-translator/lib/routes
  */
 import { timingSafeEqual } from "node:crypto";
-import { TranslatorError } from "./errors.mjs";
+import { TranslatorError, NO_REASON, property, thrown } from "./errors.mjs";
 import { messageId } from "./ids.mjs";
 import { sign } from "./thinking.mjs";
 import { CONTENT_TYPE, recorder } from "./metrics.mjs";
@@ -205,7 +205,7 @@ async function stream(reply, api, controller, events, interval, status = 200, he
 			// Details of unexpected failures stay in the server log, as for errors that happen before the stream is committed.
 			if (!known) {
 				reply.log.error(error);
-				api.emit({ type: "error", kind: "route", level: "error", message: String(error?.message ?? error), log: false });
+				api.emit({ type: "error", kind: "route", level: "error", message: thrown(error, NO_REASON).message, log: false });
 			}
 			const { body } = api.build(
 				known ? error.status : 502,
@@ -323,10 +323,11 @@ export function register(fastify, options, captured) {
 		if (error instanceof TranslatorError) {
 			return reject(reply, api.build(error.status, error.message, { type: error.type, code: error.code, param: error.param }));
 		}
-		const status = error.statusCode ?? 500;
-		if (status < 500) return reject(reply, api.build(status, error.message));
+		// Anything can be thrown: a value with no `statusCode` is a 500.
+		const status = /** @type {number} */ (property(error, "statusCode") ?? 500);
+		if (status < 500) return reject(reply, api.build(status, thrown(error, "Request failed").message));
 		request.log.error(error);
-		api.emit({ type: "error", kind: "route", level: "error", message: String(error.message), status, log: false });
+		api.emit({ type: "error", kind: "route", level: "error", message: thrown(error, NO_REASON).message, status, log: false });
 		return reject(reply, api.build(status, "Internal server error"));
 	});
 
@@ -406,7 +407,7 @@ export function register(fastify, options, captured) {
 				);
 			} catch (error) {
 				request.log.error(error);
-				api.emit({ type: "error", kind: "route", level: "error", message: String(error?.message ?? error), log: false });
+				api.emit({ type: "error", kind: "route", level: "error", message: thrown(error, NO_REASON).message, log: false });
 				verdict = { ok: false, status: 401, message: "unauthorized" };
 			}
 			if (!verdict.ok) return reject(reply, api.build(verdict.status, verdict.message));
