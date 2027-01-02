@@ -26,6 +26,7 @@
  * @module @cldmv/llm-translator/lib/compaction
  */
 import { AsyncResource } from "node:async_hooks";
+import { closing } from "./source.mjs";
 import { TranslatorError } from "./errors.mjs";
 import { combine, deliver } from "./usage.mjs";
 import { COMPACTED, COMPACT_PROMPT, itemId, summarize } from "./responses.mjs";
@@ -65,12 +66,15 @@ function prefixed(reply, item) {
 	const source = reply.stream;
 	return {
 		...reply,
-		stream: (async function* () {
-			yield { data: { choices: [], llmt_items: [item] } };
-			// The sentinel is held back and sent at the end, after the upstream's stream has been read to its end, so its usage report settles.
-			for await (const message of source) if (message.data !== "[DONE]") yield message;
-			yield { data: "[DONE]" };
-		})()
+		stream: closing(
+			(async function* () {
+				yield { data: { choices: [], llmt_items: [item] } };
+				// The sentinel is held back and sent at the end, after the upstream's stream has been read to its end, so its usage report settles.
+				for await (const message of source) if (message.data !== "[DONE]") yield message;
+				yield { data: "[DONE]" };
+			})(),
+			[source]
+		)
 	};
 }
 

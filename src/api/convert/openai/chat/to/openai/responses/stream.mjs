@@ -21,6 +21,7 @@ import { resolve } from "../../../../../../../lib/settings.mjs";
 import { finishError } from "../../../../../../../lib/finish.mjs";
 import { itemId, pack, usageOf, endOf, envelope, failureOf } from "../../../../../../../lib/responses.mjs";
 import { messages } from "../../../../../../../lib/sse.mjs";
+import { closing, release } from "../../../../../../../lib/source.mjs";
 import { mergeDetail, reasoningOf } from "../../../../../../../lib/thinking.mjs";
 import { readAll, toResponses } from "../../../../../../../lib/citations.mjs";
 import { clientItem, clientKind } from "../../../../../../../lib/responses-tools.mjs";
@@ -378,20 +379,29 @@ async function* converted(source, state, settings) {
  * @param {Partial<import("../../../../../../../lib/settings.mjs").Settings>} [settings] - Translator settings.
  * @returns {AsyncGenerator<{ event: string, data: any }, void, undefined>} Responses events.
  */
-export async function* stream(source, state, settings) {
+export function stream(source, state, settings) {
 	const iterator = messages(source)[Symbol.asyncIterator]();
-	const first = /** @type {any} */ (await iterator.next());
 	/**
-	 * The messages again, from the one that was read to see what kind of stream this is.
-	 * @returns {AsyncGenerator<any>} Messages.
+	 * The conversion itself.
+	 * @returns {AsyncGenerator<{ event: string, data: any }, void, undefined>} Responses events.
 	 */
-	async function* again() {
-		if (!first.done) yield first.value;
-		for (let step = await iterator.next(); !step.done; step = await iterator.next()) yield step.value;
+	async function* run() {
+		const first = /** @type {any} */ (await iterator.next());
+		/**
+		 * The messages again, from the one that was read to see what kind of stream this is.
+		 * @returns {AsyncGenerator<any>} Messages.
+		 */
+		async function* again() {
+			if (!first.done) yield first.value;
+			for (let step = await iterator.next(); !step.done; step = await iterator.next()) yield step.value;
+		}
+		if (!first.done && first.value.data?.llmt_event !== undefined) {
+			for await (const { data } of again())
+				if (data?.llmt_event !== undefined) yield { event: data.llmt_event.type, data: data.llmt_event };
+			return;
+		}
+		yield* converted(again(), state, settings);
 	}
-	if (!first.done && first.value.data?.llmt_event !== undefined) {
-		for await (const { data } of again()) if (data?.llmt_event !== undefined) yield { event: data.llmt_event.type, data: data.llmt_event };
-		return;
-	}
-	yield* converted(again(), state, settings);
+	// `iterator` is held by hand, so nothing in `run` closes it. A conversion closed before it read anything never opened `source` through it.
+	return closing(run(), [iterator], () => release(source));
 }

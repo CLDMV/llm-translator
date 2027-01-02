@@ -50,6 +50,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { AsyncResource } from "node:async_hooks";
+import { closing } from "./source.mjs";
 import { TranslatorError } from "./errors.mjs";
 import { resolve } from "./route.mjs";
 import { combine, deliver } from "./usage.mjs";
@@ -577,7 +578,8 @@ export async function run({ body, plan, options, send: direct, warn, c }) {
 		if (stream ? first.stream !== undefined : first.status === 200) {
 			if (!stream) return attach(await collected({ first, ask, plan, state }));
 			handed = true;
-			return attach({ status: 200, headers: first.headers, stream: streaming({ first, ask, plan, state, finish }) });
+			const rounds = streaming({ first, ask, plan, state, finish });
+			return attach({ status: 200, headers: first.headers, stream: closing(rounds, [first.stream], finish) });
 		}
 		return attach(first);
 	} finally {

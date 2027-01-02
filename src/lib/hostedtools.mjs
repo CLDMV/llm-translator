@@ -35,6 +35,7 @@
  */
 import { AsyncResource } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
+import { closing } from "./source.mjs";
 import { combine, deliver } from "./usage.mjs";
 import { emit } from "./events.mjs";
 import { split, streamer } from "./citemarks.mjs";
@@ -603,11 +604,12 @@ export async function run({ body, plan, options, send: direct, warn, c }) {
 		if (plan.tools.size === 0 && plan.mcp === undefined) {
 			// Only replayed history to render: the one round is the answer as it came.
 			if (stream) handed = true;
-			return attach(stream ? { ...first, stream: relay(first.stream, finish) } : first);
+			return attach(stream ? { ...first, stream: closing(relay(first.stream, finish), [first.stream], finish) } : first);
 		}
 		if (!stream) return attach(await collected({ first, ask, plan, state, prefix }));
 		handed = true;
-		return attach({ status: 200, headers: first.headers, stream: streaming({ first, ask, plan, state, finish, prefix }) });
+		const rounds = streaming({ first, ask, plan, state, finish, prefix });
+		return attach({ status: 200, headers: first.headers, stream: closing(rounds, [first.stream], () => ended(plan, finish)) });
 	} finally {
 		// A stream settles the report itself, when it ends.
 		if (!handed) {
@@ -624,6 +626,17 @@ export async function run({ body, plan, options, send: direct, warn, c }) {
  */
 async function close(plan) {
 	if (plan.mcp !== undefined) await mcptools.close(plan.mcp);
+}
+
+/**
+ * What the end of a streamed run does: close the MCP clients and settle the usage report.
+ * @param {any} plan - The plan.
+ * @param {() => void} finish - Settles the report.
+ * @returns {Promise<void>} Resolves when done.
+ */
+async function ended(plan, finish) {
+	await close(plan);
+	finish();
 }
 
 /**
@@ -898,7 +911,6 @@ async function* streaming({ first, ask, plan, state, finish, prefix }) {
 	} finally {
 		// A stream closed early cancels the round in flight so its usage report settles.
 		await iterator?.return();
-		await close(plan);
-		finish();
+		await ended(plan, finish);
 	}
 }
