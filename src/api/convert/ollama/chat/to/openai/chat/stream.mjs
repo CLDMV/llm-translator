@@ -18,6 +18,7 @@
  * @module @cldmv/llm-translator/convert
  */
 import { resolve } from "../../../../../../../lib/settings.mjs";
+import { thrown } from "../../../../../../../lib/errors.mjs";
 import { createChunker, folded } from "../../../../../../../lib/ollama.mjs";
 import { parse } from "../../../../../../../lib/ndjson.mjs";
 
@@ -52,7 +53,8 @@ export async function* stream(source, state, settings) {
 			}
 		}
 	} catch (error) {
-		yield failure(error.message, error.type ?? "api_error");
+		const { message, type } = thrown(error);
+		yield failure(message, type);
 		yield { data: "[DONE]" };
 		return;
 	}
