@@ -18,7 +18,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { main, merge, parse, processIo } from "../../src/lib/cli.mjs";
+import { createTranslator } from "../../src/index.mjs";
 import { fakeVllm } from "../helpers/fake-server.mjs";
+
+// Without the import hook slothlet loads src/ a second time outside vitest, and the merged coverage counts go wrong.
+const hooked = (config) => createTranslator({ ...config, slothlet: { import: (url) => import(url) } });
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const scratch = path.join(root, "tmp", "agents", "agent-b", "cli-test");
@@ -270,7 +274,7 @@ describe("main", () => {
 		writeFileSync(file, JSON.stringify({ upstreams: [{ url: upstream.url }], logs: false, server: { port: 0 } }));
 		try {
 			const io = fakeIo();
-			const running = main([], { LLM_TRANSLATOR_CONFIG: file }, io);
+			const running = main([], { LLM_TRANSLATOR_CONFIG: file }, io, { createTranslator: hooked });
 			await vi.waitFor(() => expect(io.handlers).toHaveLength(1), { timeout: 30000 });
 			const url = /listening on (\S+)/.exec(io.lines[0])[1];
 			const reply = await fetch(`${url}/v1/messages`, {
@@ -293,7 +297,7 @@ describe("main", () => {
 			JSON.stringify({ upstreams: [{ url: "http://a.test", backend: "vllm" }], detect: false, logs: false, server: { port: 0 } })
 		);
 		const io = fakeIo();
-		const running = main(["--config", file], {}, io);
+		const running = main(["--config", file], {}, io, { createTranslator: hooked });
 		await vi.waitFor(() => expect(io.handlers).toHaveLength(1), { timeout: 30000 });
 		io.signal();
 		expect(await running).toBe(0);
