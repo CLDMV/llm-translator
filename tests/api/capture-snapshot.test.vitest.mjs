@@ -522,6 +522,33 @@ describe("what the caller and the callback do between attempts", () => {
 		expect(on.records.map((record) => record.upstream.body)).toEqual(on.bytes.map((text) => JSON.parse(text)));
 	});
 
+	it.each([
+		["over the next protocol", { ...A, api: "auto" }, () => json({ detail: "Not Found" }, 404), {}, { wire: "responses" }],
+		[
+			"without images",
+			A,
+			() => json({ error: { message: "m is not a multimodal model" } }, 400),
+			{ messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } }] }] },
+			{}
+		]
+	])("a body changed while the retry %s is out is recorded as it was sent", async (_, upstream, refuse, extra, options) => {
+		const parameters = { type: "object", properties: {} };
+		const body = { ...chat(), ...extra, tools: [{ type: "function", function: { name: "t", parameters } }] };
+		let calls = 0;
+		const seen = await boot(
+			() => {
+				if (calls++ === 0) return refuse();
+				parameters.properties.later = { type: "string" };
+				return json(completion("ok"));
+			},
+			{ front: "openai", upstreams: [upstream] }
+		);
+		expect((await seen.api.send(body, options)).status).toBe(200);
+		await written(seen.records, 1);
+		expect(seen.sent).toHaveLength(2);
+		expect(seen.records[0].upstream.body).toEqual(seen.sent[1]);
+	});
+
 	it.each(SENDS)("a record changed by the callback changes no request and no other record: %s", async (_, reply, run, base) => {
 		const records = [];
 		const seen = await boot((host) => (host === "a" ? json({ error: { message: "down" } }, 503) : json(reply())), {

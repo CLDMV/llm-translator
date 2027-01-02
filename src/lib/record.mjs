@@ -178,9 +178,10 @@ export function start({ config, state }, exchange) {
 		);
 	};
 	// A body the record cannot hold is reported once per request: every attempt is given the same `client`, which remembers it.
-	const failed = exchange.client?.failed ?? exchange.upstream?.failed;
-	if (failed !== undefined && exchange.client?.told !== true) {
-		if (exchange.client) exchange.client.told = true;
+	const { client, upstream } = exchange;
+	const failed = client?.failed ?? upstream?.failed;
+	if (failed !== undefined && !client.told) {
+		client.told = true;
 		problem(failed);
 	}
 	return {
