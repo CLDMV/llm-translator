@@ -17,6 +17,8 @@
  * @fileoverview Normalize the many shapes a streaming body can arrive in, and close what a stream was made over.
  */
 
+import { isErrored } from "node:stream";
+
 /**
  * Iterate any supported source as raw items: a `ReadableStream`, an async iterable, an iterable, or a single
  * string / `Uint8Array` / object. Closing the returned iterator (early `break`, `return()`, a throw) cancels the
@@ -61,13 +63,23 @@ export async function* text(source) {
 }
 
 /**
- * Close a source: return its iterator, which cancels a `ReadableStream`. A locked one already has a reader that does that, and a source with no
- * async iterator (a string, an array) holds nothing open.
+ * Close a source: return its iterator, which cancels a `ReadableStream`. Left alone are a locked stream (its reader cancels it), a source with
+ * nothing left to close (an errored stream, or one whose iterator cannot be had) and one with no async iterator (a string, an array, a sync
+ * generator): sync iterators are not closed here.
  * @param {any} source - Source.
  * @returns {Promise<void>} Resolves when the source is closed.
  */
 export async function release(source) {
-	if (source?.locked !== true) await source?.[Symbol.asyncIterator]?.().return?.();
+	// An errored stream is over, and closing it would only hand back its error.
+	if (source?.locked === true || isErrored(source)) return;
+	let iterator;
+	try {
+		iterator = source?.[Symbol.asyncIterator]?.();
+	} catch {
+		// Nothing can be read from it, so nothing here is open.
+		return;
+	}
+	await iterator?.return?.();
 }
 
 /**
@@ -132,6 +144,9 @@ export function closing(generator, sources, abandoned) {
 			}
 			if (result.done) await close(idle).catch(ignore);
 			return result;
+		},
+		async [Symbol.asyncDispose]() {
+			await iterator.return(undefined);
 		}
 	};
 	return /** @type {AsyncGenerator<T, void, undefined>} */ (iterator);

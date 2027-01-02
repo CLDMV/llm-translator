@@ -300,6 +300,98 @@ describe("the other wrappers", () => {
 	});
 });
 
+describe("what an unread stream still owes", () => {
+	/** Send a Responses request and hand back its unread stream. */
+	const open = async (pieces, extra) => {
+		const { body } = pieces.api.convert.openai.responses.to.openai.chat.request({ model: "m", stream: true, ...extra });
+		return (await pieces.api.send(body, { wire: "responses", onUsage: pieces.onUsage })).stream;
+	};
+
+	it("writes the capture record once", async () => {
+		const pieces = await boot({ capture: true });
+		const stream = await open(pieces, { input: "hi" });
+		expect(pieces.records).toHaveLength(0);
+		await stream.return();
+		await stream.return();
+		await settled(pieces);
+		expect(pieces.records).toHaveLength(1);
+		expect(pieces.records[0].response).toMatchObject({ status: 200, events: [] });
+	});
+
+	it("settles the report of a replay-only hosted tools stream", async () => {
+		const pieces = await boot();
+		const stream = await open(pieces, replayed);
+		await stream.return();
+		await settled(pieces);
+	});
+
+	it("ends the session of an mcp server once", async () => {
+		const pieces = await boot();
+		const mcp = await mockMcp({ session: "s1" });
+		servers.push(mcp);
+		const ended = () => mcp.requests.filter((request) => request.method === "DELETE");
+		const stream = await open(pieces, { input: "hi", ...mcpTool(mcp) });
+		expect(ended()).toHaveLength(0);
+		await stream.return();
+		await stream.return();
+		await settled(pieces);
+		expect(ended()).toHaveLength(1);
+	});
+
+	it("cancels a ReadableStream the converter was given, after one event", async () => {
+		const { api } = await boot();
+		const cancel = vi.fn();
+		const upstream = new ReadableStream({
+			start: (controller) => controller.enqueue(new TextEncoder().encode(openaiSse(WHOLE.slice(0, 2)))),
+			cancel
+		});
+		const events = api.convert.openai.chat.to.openai.responses.stream(upstream, { model: "m" });
+		await events.next();
+		await events.return();
+		expect(cancel).toHaveBeenCalledTimes(1);
+	});
+
+	it("takes one iterator from a source that hands out a new one each time", async () => {
+		const { api } = await boot();
+		let opened = 0;
+		const upstream = {
+			[Symbol.asyncIterator]() {
+				opened++;
+				return (async function* () {
+					yield { data: WHOLE[0] };
+					yield { data: WHOLE[1] };
+				})();
+			}
+		};
+		const events = api.convert.openai.chat.to.openai.responses.stream(upstream, { model: "m" });
+		await events.next();
+		await events.return();
+		expect(opened).toBe(1);
+	});
+
+	it.each([
+		["that has already errored", () => new ReadableStream({ start: (controller) => controller.error(new Error("broken")) })],
+		[
+			"whose iterator cannot be had",
+			() => ({
+				[Symbol.asyncIterator]() {
+					throw new Error("no iterator");
+				}
+			})
+		]
+	])("closes an unread conversion of a source %s", async (_name, build) => {
+		const { api } = await boot();
+		const events = api.convert.openai.chat.to.openai.responses.stream(build(), { model: "m" });
+		await expect(events.return()).resolves.toMatchObject({ done: true });
+		await expect(release(build())).resolves.toBeUndefined();
+	});
+
+	it("still passes on the failure to close a stream that was fine", async () => {
+		const upstream = new ReadableStream({ cancel: () => Promise.reject(new Error("cannot cancel")) });
+		await expect(release(upstream)).rejects.toThrow("cannot cancel");
+	});
+});
+
 describe("closing", () => {
 	const source = (close = async () => ({ done: true })) => {
 		const iterator = { [Symbol.asyncIterator]: () => iterator, return: vi.fn(close) };
@@ -393,6 +485,39 @@ describe("closing", () => {
 		await going.next();
 		await expect(going.throw(new Error("x"))).resolves.toEqual({ done: false, value: 2 });
 		expect(open.return).not.toHaveBeenCalled();
+	});
+
+	it("is disposed by returning it", async () => {
+		const under = source();
+		await closing(items([1]), [under])[Symbol.asyncDispose]();
+		expect(under.return).toHaveBeenCalledTimes(1);
+	});
+
+	it("counts a generator thrown into before it started as started", async () => {
+		const abandoned = vi.fn();
+		const wrapped = closing(items([1]), [], abandoned);
+		await expect(wrapped.throw(new Error("x"))).rejects.toThrow("x");
+		await wrapped.return();
+		expect(abandoned).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		["next", (wrapped) => wrapped.next()],
+		["return", (wrapped) => wrapped.next().then(() => wrapped.return())],
+		["throw", (wrapped) => wrapped.throw(new Error("original"))]
+	])("closes the sources after an error from %s()", async (name, act) => {
+		const under = source();
+		// `next` fails at the first read, `return` in the generator's own `finally`, `throw` with what is thrown in.
+		const generator = (async function* () {
+			if (name === "next") throw new Error("original");
+			try {
+				yield 1;
+			} finally {
+				if (name === "return") await Promise.reject(new Error("original"));
+			}
+		})();
+		await expect(act(closing(generator, [under]))).rejects.toThrow("original");
+		expect(under.return).toHaveBeenCalledTimes(1);
 	});
 
 	it("cancels an unlocked ReadableStream and leaves a locked one or a string alone", async () => {

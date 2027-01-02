@@ -1,21 +1,4 @@
 /**
- *
- *	@Project: @cldmv/llm-translator
- *	@Filename: src/lib/source.mjs
- *	@Date: 2026-10-25T12:28:19-07:00 (1792956499)
- *	@Author: Nate Corcoran <CLDMV>
- *	@Email: <Shinrai@users.noreply.github.com>
- *	-----
- *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-29T22:53:00-08:00 (1796021580)
- *	-----
- *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
- *
- */
-/**
- * @fileoverview Normalize the many shapes a streaming body can arrive in, and close what a stream was made over.
- */
-/**
  * Iterate any supported source as raw items: a `ReadableStream`, an async iterable, an iterable, or a single
  * string / `Uint8Array` / object. Closing the returned iterator (early `break`, `return()`, a throw) cancels the
  * underlying stream or iterator so aborts propagate upstream.
@@ -31,8 +14,9 @@ export function items(source: ReadableStream | AsyncIterable<unknown> | Iterable
  */
 export function text(source: ReadableStream | AsyncIterable<string | Uint8Array> | Iterable<string | Uint8Array> | string | Uint8Array): AsyncGenerator<string, void, undefined>;
 /**
- * Close a source: return its iterator, which cancels a `ReadableStream`. A locked one already has a reader that does that, and a source with no
- * async iterator (a string, an array) holds nothing open.
+ * Close a source: return its iterator, which cancels a `ReadableStream`. Left alone are a locked stream (its reader cancels it), a source with
+ * nothing left to close (an errored stream, or one whose iterator cannot be had) and one with no async iterator (a string, an array, a sync
+ * generator): sync iterators are not closed here.
  * @param {any} source - Source.
  * @returns {Promise<void>} Resolves when the source is closed.
  */
