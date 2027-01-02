@@ -24,7 +24,7 @@
  * item, and the client's `mcp_approval_response` on the next turn either makes the call (`approve: true`) or tells the model it was refused.
  * @module @cldmv/llm-translator/lib/mcptools
  */
-import { TranslatorError } from "./errors.mjs";
+import { TranslatorError, NO_REASON, thrown } from "./errors.mjs";
 import { allowed, connect } from "./mcp.mjs";
 import { itemId } from "./responses.mjs";
 import { mcpItem, mcpName, nativeMark, refusal } from "./responses-tools.mjs";
@@ -35,7 +35,7 @@ import { mcpItem, mcpName, nativeMark, refusal } from "./responses-tools.mjs";
  * @returns {string} Text of at most 200 characters.
  */
 function describe(cause) {
-	return String(cause?.message ?? cause).slice(0, 200);
+	return thrown(cause, NO_REASON).message.slice(0, 200);
 }
 
 /**

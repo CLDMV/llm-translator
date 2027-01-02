@@ -27,7 +27,7 @@
  * that comes from result N. The runner turns those markers into `web_search_result_location` citations (see citemarks.mjs).
  * @module @cldmv/llm-translator/lib/websearch
  */
-import { TranslatorError } from "./errors.mjs";
+import { TranslatorError, NO_REASON, thrown } from "./errors.mjs";
 
 /** The error codes of `web_search_tool_result_error` a provider or the executor may produce. */
 const CODES = new Set(["too_many_requests", "invalid_tool_input", "query_too_long", "unavailable"]);
@@ -246,7 +246,7 @@ export function searxng(
 					signal: signal ? AbortSignal.any([signal, limit]) : limit
 				});
 			} catch (cause) {
-				throw failure("unavailable", `SearXNG request failed: ${cause?.message ?? cause}`);
+				throw failure("unavailable", `SearXNG request failed: ${thrown(cause, NO_REASON).message}`);
 			}
 			if (response.status === 429) throw failure("too_many_requests", "SearXNG rate limited the request");
 			if (!response.ok) throw failure("unavailable", `SearXNG answered HTTP ${response.status}`);

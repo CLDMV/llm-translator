@@ -84,15 +84,18 @@ export function property(value, name) {
  * value. Never throws.
  * @param {unknown} error - Whatever was thrown.
  * @param {string} [fallback] - The message of a value that has none.
- * @returns {{ type: string, message: string }} The value's `type` when it is a string, else `api_error`; its `message` when that is a non-empty
- * string, else the value itself when it is one, else `fallback`.
+ * @returns {{ type: string, message: string }} `type` is the value's `type` when that is a string, else `api_error`. `message` is the first of: the
+ * value's `message`, the value itself, the value's `code` (each only when it is a non-empty string), the value written out when it is a number,
+ * boolean, bigint or symbol, and `fallback`.
  */
 export function thrown(error, fallback = STREAM_FAILED) {
 	const type = property(error, "type");
-	const message = [property(error, "message"), error].find((text) => typeof text === "string" && text !== "");
+	const message =
+		[property(error, "message"), error, property(error, "code")].find((text) => typeof text === "string" && text !== "") ??
+		(["number", "boolean", "bigint", "symbol"].includes(typeof error) ? String(error) : fallback);
 	return {
 		type: typeof type === "string" ? type : "api_error",
-		message: /** @type {string} */ (message ?? fallback)
+		message: /** @type {string} */ (message)
 	};
 }
 

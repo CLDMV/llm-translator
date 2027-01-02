@@ -50,7 +50,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { AsyncResource } from "node:async_hooks";
-import { TranslatorError } from "./errors.mjs";
+import { TranslatorError, NO_REASON, property, thrown } from "./errors.mjs";
 import { resolve } from "./route.mjs";
 import { combine, deliver } from "./usage.mjs";
 import { emit } from "./events.mjs";
@@ -453,8 +453,9 @@ export async function execute(call, plan, state) {
 		if (out.container?.id !== undefined) state.container = out.container;
 		return done(out.type ?? resultType, out.content);
 	} catch (cause) {
-		const code = typeof cause?.code === "string" && /^[a-z_]+$/.test(cause.code) ? cause.code : "unavailable";
-		return problem(code, `${call.name} failed: ${cause?.message ?? cause}`);
+		const given = property(cause, "code");
+		const code = typeof given === "string" && /^[a-z_]+$/.test(given) ? given : "unavailable";
+		return problem(code, `${call.name} failed: ${thrown(cause, NO_REASON).message}`);
 	}
 }
 

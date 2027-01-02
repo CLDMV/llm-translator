@@ -19,6 +19,7 @@
  */
 import { closeSync, mkdirSync, openSync, appendFileSync } from "node:fs";
 import path from "node:path";
+import { NO_REASON, thrown } from "./errors.mjs";
 
 /**
  * @typedef {object} TranslatorEvent
@@ -120,7 +121,7 @@ function write(state, event, log) {
  * @returns {void}
  */
 function failed(state, name, cause) {
-	const message = `Event listener for "${name}" failed: ${cause?.message ?? cause}`;
+	const message = `Event listener for "${name}" failed: ${thrown(cause, NO_REASON).message}`;
 	const key = `listener\n${message}`;
 	if (state.warned.has(key)) return;
 	state.warned.add(key);

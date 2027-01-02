@@ -33,7 +33,7 @@
  * other error becomes `unavailable`. The executor enforces the time limit itself and truncates stdout and stderr.
  * @module @cldmv/llm-translator/lib/codeexec
  */
-import { TranslatorError } from "./errors.mjs";
+import { TranslatorError, NO_REASON, property, thrown } from "./errors.mjs";
 import { newId } from "./filestore.mjs";
 import { TOOL_PURPOSE } from "./files.mjs";
 
@@ -124,7 +124,10 @@ async function keep(produced, store, type) {
 			});
 			entries.push({ type, file_id: meta.id });
 		} catch (cause) {
-			throw failure(cause?.code === "file_too_large" ? "output_file_too_large" : "unavailable", cause?.message ?? String(cause));
+			throw failure(
+				property(cause, "code") === "file_too_large" ? "output_file_too_large" : "unavailable",
+				thrown(cause, NO_REASON).message
+			);
 		}
 	}
 	return entries;
@@ -207,8 +210,12 @@ export function codeExecution({ sandbox, timeout = TIMEOUT, maxOutput = OUTPUT, 
 		try {
 			return await Promise.race([start(signal ? AbortSignal.any([signal, limit]) : limit), expired]);
 		} catch (cause) {
-			const code = limit.aborted ? "execution_time_exceeded" : CODES.has(cause?.code) ? cause.code : "unavailable";
-			throw failure(code, cause?.message ?? String(cause));
+			const code = limit.aborted
+				? "execution_time_exceeded"
+				: CODES.has(/** @type {string} */ (property(cause, "code")))
+					? /** @type {string} */ (property(cause, "code"))
+					: "unavailable";
+			throw failure(code, thrown(cause, NO_REASON).message);
 		}
 	}
 
