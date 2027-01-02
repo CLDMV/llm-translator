@@ -402,7 +402,7 @@ http
 
 ### Usage reporting and model allow-lists
 
-Every reply from `send`, including error replies, has a `usage` property: a promise of one normalized report that never rejects. `onUsage(report)` receives the same report exactly once. For JSON and error replies the report is ready when `send` returns; for a stream it is delivered when the stream ends, fails or is stopped early (`break` or `return()`). Closing a stream early, also before its first read, cancels the upstream's response. A stream nobody iterates never settles. The stream is passed through unchanged, so `api.sse.write` works as before.
+Every reply from `send`, including error replies, has a `usage` property: a promise of one normalized report that never rejects. `onUsage(report)` receives the same report exactly once. For JSON and error replies the report is ready when `send` returns; for a stream it is delivered when the stream ends, fails or is stopped early (`break` or `return()`). Closing a stream early, also before its first read, cancels the upstream's response. While a read is pending on a silent upstream, `return()` waits for that read; aborting the request's signal stops it at once. A stream nobody iterates never settles. The stream is passed through unchanged, so `api.sse.write` works as before.
 
 ```js
 const allowed = new Set(["qwen3-coder"]);

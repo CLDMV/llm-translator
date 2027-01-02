@@ -14,13 +14,21 @@ export function items(source: ReadableStream | AsyncIterable<unknown> | Iterable
  */
 export function text(source: ReadableStream | AsyncIterable<string | Uint8Array> | Iterable<string | Uint8Array> | string | Uint8Array): AsyncGenerator<string, void, undefined>;
 /**
- * Close a source: return its iterator, which cancels a `ReadableStream`. Left alone are a locked stream (its reader cancels it), a source with
- * nothing left to close (an errored stream, or one whose iterator cannot be had) and one with no async iterator (a string, an array, a sync
+ * Close a source: destroy a Node stream (anything with `pipe` and `destroy`), else return its iterator, which cancels a `ReadableStream`, and
+ * with no async iterator call its `cancel()` if it has one. Left alone are a locked stream (its reader cancels it), a source with nothing left to
+ * close (an errored, ended or destroyed stream, or one whose iterator cannot be had) and one with neither (a string, an array, a sync
  * generator): sync iterators are not closed here.
  * @param {any} source - Source.
  * @returns {Promise<void>} Resolves when the source is closed.
  */
 export function release(source: any): Promise<void>;
+/**
+ * Drop a source nobody will read: start {@link release} without waiting for it, so a cancel that never settles holds nothing up, and ignore a
+ * failure.
+ * @param {any} source - Source.
+ * @returns {void}
+ */
+export function drop(source: any): void;
 /**
  * An iterator over a generator that wraps other sources, which closes them however it ends. A generator closed before its first `next()` never
  * runs, so neither its `finally` nor anything in it closes what it was made over.
