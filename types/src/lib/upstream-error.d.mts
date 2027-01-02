@@ -16,9 +16,10 @@ export function openaiType(status: number): string;
  * (`{type:"error",error:{type,message}}`), `{error:"text"}`, a bare string, or nothing.
  * @param {*} body - Parsed upstream body.
  * @param {number} status - HTTP status, used for the fallback message.
+ * @param {string} [fallback] - Message of a body that carries none.
  * @returns {{message: string, type?: string, code?: *, param?: *}} Normalized error.
  */
-export function parse(body: any, status: number): {
+export function parse(body: any, status: number, fallback?: string): {
     message: string;
     type?: string;
     code?: any;
