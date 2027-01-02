@@ -514,15 +514,17 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 				});
 		/**
 		 * Announce a failure of the stream after it started (the meter decides what is one).
-		 * @param {any} [failure] - Error body of the failure, or nothing for a stream that ended without its end marker.
+		 * @param {any} [failure] - Error body of the failure, the value the stream threw, or nothing for a stream that ended without its end marker.
+		 * @param {boolean} [threw] - `failure` is a thrown value, which can be anything, and not an error body the upstream sent.
 		 * @returns {void}
 		 */
-		const lost = (failure) => {
+		const lost = (failure, threw) => {
 			// The upstream answered 200, so a failure with no message of its own must not be worded as an HTTP status.
+			const unknown = "the upstream gave no reason";
 			const reason =
-				failure === undefined
+				failure === undefined && !threw
 					? "the stream ended without its end marker"
-					: parseError(failure, 502, "").message.trim().slice(0, 500) || "the upstream gave no reason";
+					: (threw ? thrown(failure, unknown) : parseError(failure, 502, "")).message.trim().slice(0, 500) || unknown;
 			announce({
 				type: "error",
 				kind: "stream",

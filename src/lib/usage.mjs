@@ -149,7 +149,7 @@ export function combine(reports, lead = -1) {
  * @param {{front: "anthropic" | "openai", requested: string | null, model: string | null, upstream: string | null, stream: boolean}} meta - Request facts; `model` and `upstream` may be filled in later.
  * @param {((report: UsageReport) => any) | undefined} onUsage - Caller's callback.
  * @param {(message: string, details: {kind: "threw" | "rejected"}) => void} warn - Receives a message when `onUsage` throws or rejects.
- * @returns {{meta: any, usage: Promise<UsageReport>, json: (body: any) => void, event: (data: any) => void, finish: (reason: UsageReport["reason"]) => void, estimate: (counts: {input_tokens: number | null, output_tokens: number | null}) => void, source: (read: (() => any) | null, protocol?: "openai" | "folded") => void, track: (source: AsyncIterable<any>, signal?: AbortSignal, hide?: boolean, lost?: (failure?: any) => void) => any}} Meter.
+ * @returns {{meta: any, usage: Promise<UsageReport>, json: (body: any) => void, event: (data: any) => void, finish: (reason: UsageReport["reason"]) => void, estimate: (counts: {input_tokens: number | null, output_tokens: number | null}) => void, source: (read: (() => any) | null, protocol?: "openai" | "folded") => void, track: (source: AsyncIterable<any>, signal?: AbortSignal, hide?: boolean, lost?: (failure?: any, threw?: boolean) => void) => any}} Meter.
  */
 export function meter(meta, onUsage, warn) {
 	/** @type {Record<string, number | null>} */
@@ -245,19 +245,19 @@ export function meter(meta, onUsage, warn) {
 		 * @param {AsyncIterable<any>} source - Client events.
 		 * @param {AbortSignal} [signal] - The request's abort signal.
 		 * @param {boolean} [hide] - Drop the final usage-only chunk from what the consumer sees (it is still metered).
-		 * @param {(failure?: any) => void} [lost] - Called at most once when the upstream fails the stream, never after an abort or once the
-		 * consumer has closed it: with the in-band error event when one passes, with `{ error }` when the source throws, and with nothing
-		 * when the stream ends without its terminal marker.
+		 * @param {(failure?: any, threw?: boolean) => void} [lost] - Called at most once when the upstream fails the stream, never after an abort or once the
+		 * consumer has closed it: with the in-band error event when one passes, with the thrown value and `true` when the source throws, and with
+		 * nothing when the stream ends without its terminal marker.
 		 * @returns {any} Equivalent async iterator. A stream that ends without its terminal marker is reported as `error`.
 		 */
 		track(source, signal, hide = false, lost) {
 			const inner = source[Symbol.asyncIterator]();
 			const self = this;
 			let told = false;
-			const lose = (failure) => {
+			const lose = (failure, threw = false) => {
 				if (told || done || signal?.aborted) return;
 				told = true;
-				lost?.(failure);
+				lost?.(failure, threw);
 			};
 			return {
 				[Symbol.asyncIterator]() {
@@ -279,7 +279,7 @@ export function meter(meta, onUsage, warn) {
 							return step;
 						}
 					} catch (cause) {
-						lose({ error: cause });
+						lose(cause, true);
 						finish(signal?.aborted ? "aborted" : "error");
 						throw cause;
 					}
