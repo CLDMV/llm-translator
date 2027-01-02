@@ -21,7 +21,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { items } from "./source.mjs";
+import { closing, items } from "./source.mjs";
 import { createDecoder } from "./eventstream.mjs";
 import { warn } from "./warn.mjs";
 
@@ -187,7 +187,15 @@ export function start({ config, state }, exchange) {
 			})();
 		},
 		events(source) {
-			return (async function* () {
+			/**
+			 * Finish the record with what the stream carried.
+			 * @returns {void}
+			 */
+			const settle = () => {
+				record.response = { status: 200, headers: redact(exchange.headers), raw, events, truncated };
+				emit();
+			};
+			const recorded = (async function* () {
 				try {
 					for await (const event of items(source)) {
 						if (seen <= STREAM_LIMIT) {
@@ -199,10 +207,10 @@ export function start({ config, state }, exchange) {
 						yield event;
 					}
 				} finally {
-					record.response = { status: 200, headers: redact(exchange.headers), raw, events, truncated };
-					emit();
+					settle();
 				}
 			})();
+			return closing(recorded, [source], settle);
 		},
 		reply(status, headers, body) {
 			record.response = { status, headers: redact(headers), body };
