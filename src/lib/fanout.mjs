@@ -19,7 +19,7 @@
  * with the choices numbered 0 to n-1 and the usage summed.
  * @module @cldmv/llm-translator/lib/fanout
  */
-import { TranslatorError, openaiError } from "./errors.mjs";
+import { TranslatorError, openaiError, property, thrown } from "./errors.mjs";
 import { resolve } from "./route.mjs";
 import { GEMINI } from "./protocol.mjs";
 import { MAX_CANDIDATES } from "./gemini.mjs";
@@ -125,7 +125,7 @@ export function weave(streams, abort, trip) {
 				index,
 				iterators[index].next().then(
 					(step) => ({ index, step }),
-					(error) => ({ index, error })
+					(error) => ({ index, failed: true, error })
 				)
 			);
 		iterators.forEach((_, index) => arm(index));
@@ -134,11 +134,11 @@ export function weave(streams, abort, trip) {
 		let usage;
 		try {
 			while (pending.size > 0) {
-				const { index, step, error } = await Promise.race(pending.values());
+				const { index, step, failed, error } = await Promise.race(pending.values());
 				pending.delete(index);
-				if (error) {
+				if (failed) {
 					trip(index);
-					yield { data: openaiError(String(error?.message ?? error), { type: error?.type ?? "server_error" }) };
+					yield { data: openaiError(thrown(error).message, { type: /** @type {string} */ (property(error, "type") ?? "server_error") }) };
 					yield DONE;
 					return;
 				}
