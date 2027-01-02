@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeAll, make } from "../helpers/translator.mjs";
 import { main } from "../../src/lib/cli.mjs";
+import { createTranslator } from "../../src/index.mjs";
 
 const scratch = path.resolve("tmp/config-keys-test");
 let warned;
@@ -122,7 +123,9 @@ describe("unknown top-level config keys", () => {
 		);
 		const errors = [];
 		const io = { out: () => {}, err: (text) => errors.push(text), onSignal: (handler) => handler() };
-		await expect(main(["--config", file], {}, io, { version: "x" })).resolves.toBe(0);
+		// Without the import hook slothlet loads src/ a second time outside vitest, and the merged coverage counts go wrong.
+		const create = (config) => createTranslator({ ...config, slothlet: { import: (url) => import(url) } });
+		await expect(main(["--config", file], {}, io, { version: "x", createTranslator: create })).resolves.toBe(0);
 		expect(errors).toEqual([]);
 		expect(warned.mock.calls).toEqual([[`[llm-translator] ${misplaced}`]]);
 	});
