@@ -624,3 +624,188 @@ describe.each([
 		await expect(pending).rejects.toMatchObject({ kind: "network", detail: NO_REASON });
 	});
 });
+
+/** Values whose getters throw, which a logger cannot write out. */
+const hostile = () => {
+	const value = {};
+	for (const name of ["message", "stack", "code", "type", "statusCode", "name", "msg"])
+		Object.defineProperty(value, name, {
+			enumerable: true,
+			get() {
+				throw new Error(`secret ${name}`);
+			}
+		});
+	return value;
+};
+
+describe.each(["anthropic", "openai"])("what a route throws on the %s front", (front) => {
+	describe.each([
+		["on", true],
+		["off", false]
+	])("with the server's logging %s", (_label, logging) => {
+		const path_ = front === "openai" ? "/v1/chat/completions" : "/v1/messages";
+		const serve = async (transport, options = {}) => {
+			const api = await make({
+				front,
+				upstreams: [{ url: "http://a.test", backend: "vllm", api: "openai", models: ["m"] }],
+				detect: false,
+				pool: { healthInterval: 0 },
+				transport
+			});
+			const seen = watch(api);
+			const lines = [];
+			const logger = logging ? { stream: { write: (line) => lines.push(line) } } : false;
+			const server = await api.server.start({ port: 0, front, logger, ...options });
+			const post = async (body = hello) => {
+				const res = await fetch(new URL(path_, server.url), {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify(body)
+				});
+				return { res, text: await res.text(), route: seen.find((event) => event.kind === "route") };
+			};
+			return { post, lines };
+		};
+		const failingBody = (value) => async () => ({
+			ok: true,
+			status: 200,
+			headers: new Headers({ "content-type": "application/json" }),
+			text: reject(value),
+			json: reject(value)
+		});
+		const internal = (text) => {
+			const body = JSON.parse(text);
+			expect(body.error.message).toBe("Internal server error");
+			if (front === "anthropic") expect(body.type).toBe("error");
+			else expect(body.error).toHaveProperty("type");
+			expect(text).not.toContain("secret");
+		};
+
+		it.each([
+			["a string", "abc"],
+			["a number written as a string", "400"],
+			["NaN", NaN],
+			["0", 0],
+			["-1", -1],
+			["99", 99],
+			["200", 200],
+			["399", 399],
+			["400.5", 400.5],
+			["600", 600],
+			["999", 999],
+			["an object", {}],
+			["a symbol", Symbol("s")]
+		])("answers 500 and reports it for a statusCode that is %s", async (_name, statusCode) => {
+			const { post } = await serve(failingBody({ statusCode, message: "secret" }));
+			const { res, text, route } = await post();
+			expect(res.status).toBe(500);
+			internal(text);
+			expect(route).toMatchObject({ message: "secret", status: 500 });
+		});
+
+		it.each([400, 499, 599])("keeps a statusCode of %s", async (statusCode) => {
+			const { post } = await serve(failingBody({ statusCode, message: "as given" }));
+			const { res, text } = await post();
+			expect(res.status).toBe(statusCode);
+			expect(JSON.parse(text).error.message).toBe(statusCode < 500 ? "as given" : "Internal server error");
+		});
+
+		it("answers 500 and reports a value whose getters throw", async () => {
+			const { post } = await serve(failingBody(hostile()));
+			const { res, text, route } = await post();
+			expect(res.status).toBe(500);
+			internal(text);
+			expect(route).toMatchObject({ message: NO_REASON, status: 500 });
+		});
+
+		it("ends a started stream with an error event for a value whose getters throw", async () => {
+			const value = hostile();
+			const { post } = await serve(
+				async () =>
+					new Response(new ReadableStream({ pull: (controller) => controller.error(value) }), {
+						headers: { "content-type": "text/event-stream" }
+					})
+			);
+			const { text, route } = await post({ ...hello, stream: true });
+			expect(text).not.toContain("secret");
+			expect(text).toContain(front === "openai" ? "[DONE]" : "event: error");
+			// On the Anthropic front the stream converter words the failure itself, so the route never sees it.
+			if (front === "openai") expect(route).toMatchObject({ message: NO_REASON });
+		});
+
+		it("answers 401 for an authorize hook that throws a value whose getters throw", async () => {
+			const { post } = await serve(failingBody(null), { authorize: reject(hostile()) });
+			const { res, text, route } = await post();
+			expect(res.status).toBe(401);
+			expect(JSON.parse(text).error.message).toBe("unauthorized");
+			expect(route).toMatchObject({ message: NO_REASON });
+		});
+	});
+});
+
+describe.each([
+	["null", null, NO_REASON],
+	["an object with a message", { message: "disk gone" }, "disk gone"],
+	["a null-prototype object", Object.create(null), NO_REASON],
+	["an Error", new Error("boom"), "boom"]
+])("a capture callback that throws %s", (_name, value, message) => {
+	it("warns with the reason and still answers", async () => {
+		const { api } = await farm(
+			{ a: () => ({ body: completion("ok") }) },
+			{
+				capture: () => {
+					throw value;
+				}
+			}
+		);
+		const seen = watch(api);
+		expect((await api.send(hello)).status).toBe(200);
+		expect(seen.find((event) => event.kind === "capture").message).toBe(
+			`Could not capture the exchange (${message}); the reply is not affected`
+		);
+	});
+});
+
+it("reads the code of an Error before its message when a download fails", async () => {
+	const url = "https://files.example.com/a.pdf";
+	const options = { allow: ["*"], maxBytes: 100, maxRedirects: 0, timeout: 5000, allowPrivate: true, types: new Map() };
+	const coded = (code) => Object.assign(new Error("boom"), { code });
+	await expect(fetchUrl(url, options, { lookup: reject(coded("ENOTFOUND")) })).rejects.toMatchObject({
+		kind: "dns",
+		detail: "lookup of files.example.com: ENOTFOUND"
+	});
+	const request = () => {
+		throw coded("ECONNRESET");
+	};
+	await expect(
+		fetchUrl(url, options, { lookup: async () => [{ address: "10.0.0.10", family: 4 }], modules: { https: { request } } })
+	).rejects.toMatchObject({ kind: "network", detail: "ECONNRESET" });
+});
+
+it("treats a code that cannot be read as no code in the code execution and server tool errors", async () => {
+	const value = {
+		message: "broke",
+		get code() {
+			throw new Error("no");
+		}
+	};
+	const tool = { type: "code_execution_20250522", name: "code_execution" };
+	const details = { tool, name: "code_execution" };
+	const failing = codeExecution({ sandbox: { name: "fake", run: reject(value) } });
+	await expect(failing.run({ code: "1" }, details)).rejects.toMatchObject({ code: "unavailable", message: "broke" });
+	const producing = codeExecution({ sandbox: { name: "fake", run: async () => ({ files: [{ data: "aGk=" }] }) } });
+	await expect(producing.run({ code: "1" }, { ...details, files: { put: reject(value) } })).rejects.toMatchObject({
+		code: "unavailable",
+		message: "broke"
+	});
+	const said = [];
+	const search = { type: "web_search_20250305", name: "web_search" };
+	const plan = { tools: new Map([["web_search", { tool: search, executor: { run: reject(value) } }]]) };
+	await execute({ name: "web_search", input: {} }, plan, {
+		used: new Map(),
+		counts: {},
+		context: {},
+		announce: (spec) => said.push(spec)
+	});
+	expect(said[0]).toMatchObject({ kind: "unavailable", message: "web_search failed: broke" });
+});

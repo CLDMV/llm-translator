@@ -181,6 +181,21 @@ function* failure(api, body) {
 }
 
 /**
+ * Log something that was thrown. A logger can throw on it (a value with getters that throw); the log line is then lost, and the caller still
+ * reports the event and answers the request.
+ * @param {any} log - Logger of the request.
+ * @param {unknown} error - Whatever was thrown.
+ * @returns {void}
+ */
+function logThrown(log, error) {
+	try {
+		log.error(error);
+	} catch {
+		// Dropped: the reply matters more than this line.
+	}
+}
+
+/**
  * Hijack the reply and pump client events into it, ending with an in-band error event when the stream breaks.
  * @param {any} reply - Fastify reply.
  * @param {any} api - Captured translator parts.
@@ -204,7 +219,7 @@ async function stream(reply, api, controller, events, interval, status = 200, he
 			const known = error instanceof TranslatorError;
 			// Details of unexpected failures stay in the server log, as for errors that happen before the stream is committed.
 			if (!known) {
-				reply.log.error(error);
+				logThrown(reply.log, error);
 				api.emit({ type: "error", kind: "route", level: "error", message: thrown(error, NO_REASON).message, log: false });
 			}
 			const { body } = api.build(
@@ -323,10 +338,11 @@ export function register(fastify, options, captured) {
 		if (error instanceof TranslatorError) {
 			return reject(reply, api.build(error.status, error.message, { type: error.type, code: error.code, param: error.param }));
 		}
-		// Anything can be thrown: a value with no `statusCode` is a 500.
-		const status = /** @type {number} */ (property(error, "statusCode") ?? 500);
+		// Anything can be thrown: only a whole `statusCode` from 400 to 599 is used, and everything else is a 500.
+		const given = /** @type {number} */ (property(error, "statusCode"));
+		const status = Number.isInteger(given) && given >= 400 && given <= 599 ? given : 500;
 		if (status < 500) return reject(reply, api.build(status, thrown(error, "Request failed").message));
-		request.log.error(error);
+		logThrown(request.log, error);
 		api.emit({ type: "error", kind: "route", level: "error", message: thrown(error, NO_REASON).message, status, log: false });
 		return reject(reply, api.build(status, "Internal server error"));
 	});
@@ -406,7 +422,7 @@ export function register(fastify, options, captured) {
 					})
 				);
 			} catch (error) {
-				request.log.error(error);
+				logThrown(request.log, error);
 				api.emit({ type: "error", kind: "route", level: "error", message: thrown(error, NO_REASON).message, log: false });
 				verdict = { ok: false, status: 401, message: "unauthorized" };
 			}
