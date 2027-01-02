@@ -50,13 +50,13 @@
  */
 import { randomBytes } from "node:crypto";
 import { AsyncResource } from "node:async_hooks";
-import { closing } from "./source.mjs";
 import { TranslatorError } from "./errors.mjs";
 import { resolve } from "./route.mjs";
 import { combine, deliver } from "./usage.mjs";
 import { emit } from "./events.mjs";
 import { split, streamer } from "./citemarks.mjs";
 import { normalize as normalizeMcp } from "./mcp.mjs";
+import { closing } from "./source.mjs";
 
 /**
  * @typedef {object} ServerToolExecutor

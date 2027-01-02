@@ -63,15 +63,29 @@ export async function* text(source) {
 }
 
 /**
- * Close a source: return its iterator, which cancels a `ReadableStream`. Left alone are a locked stream (its reader cancels it), a source with
- * nothing left to close (an errored stream, or one whose iterator cannot be had) and one with no async iterator (a string, an array, a sync
- * generator): sync iterators are not closed here.
+ * Close a source: destroy a Node stream (anything with `pipe`, `destroy` and `on`), else call its `cancel()` if it has one, as a
+ * `ReadableStream` does, else return its iterator. Left alone are a locked stream (its reader cancels it), a source with nothing left to close
+ * (an errored, ended or destroyed stream, or one whose iterator cannot be had) and one with neither (a string, an array, a sync generator): sync
+ * iterators are not closed here.
  * @param {any} source - Source.
  * @returns {Promise<void>} Resolves when the source is closed.
  */
 export async function release(source) {
 	// An errored stream is over, and closing it would only hand back its error.
 	if (source?.locked === true || isErrored(source)) return;
+	// A Node stream's iterator is a generator, so returning one that never started leaves the stream open.
+	if (typeof source?.pipe === "function" && typeof source.destroy === "function" && typeof source.on === "function") {
+		if (source.destroyed || source.readableEnded) return;
+		// Destroying can make it emit `error` (a response cut off from its socket, say), which must not go unhandled.
+		source.on("error", () => {});
+		source.destroy();
+		return;
+	}
+	// Before the iterator: one that never started, or has no `return`, closes nothing, and a runtime's `ReadableStream` may have none.
+	if (typeof source?.cancel === "function") {
+		await source.cancel();
+		return;
+	}
 	let iterator;
 	try {
 		iterator = source?.[Symbol.asyncIterator]?.();
@@ -80,6 +94,16 @@ export async function release(source) {
 		return;
 	}
 	await iterator?.return?.();
+}
+
+/**
+ * Drop a source nobody will read: start {@link release} without waiting for it, so a cancel that never settles holds nothing up, and ignore a
+ * failure.
+ * @param {any} source - Source.
+ * @returns {void}
+ */
+export function drop(source) {
+	release(source).catch(() => {});
 }
 
 /**
