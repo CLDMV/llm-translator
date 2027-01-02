@@ -473,10 +473,20 @@ describe("dropping a body", () => {
 	const idle = (options) => new Readable({ read() {}, ...options });
 
 	it("destroys a Node stream, and keeps the error of destroying it to itself", async () => {
-		const stream = idle({ destroy: (_error, done) => done(new Error("cannot destroy")) });
-		const closed = once(stream, "close").catch(() => {});
+		// Destroying fails only when someone is listening, so a missing listener fails this row instead of ending the worker.
+		let listeners;
+		const stream = idle({
+			destroy: (_error, done) => {
+				listeners = stream.listenerCount("error");
+				done(listeners > 0 ? new Error("cannot destroy") : null);
+			}
+		});
+		// `once()` would add an `error` listener of its own.
+		const closed = new Promise((resolve) => stream.on("close", resolve));
 		await release(stream);
 		await closed;
+		expect(listeners).toBe(1);
+		expect(stream.errored?.message).toBe("cannot destroy");
 		expect(stream.destroyed).toBe(true);
 	});
 
@@ -495,6 +505,16 @@ describe("dropping a body", () => {
 			await release(stream);
 			expect(destroy).not.toHaveBeenCalled();
 		}
+	});
+
+	it.each([
+		["pipe() only", () => ({ pipe: () => {} })],
+		["pipe() and destroy() but no on()", () => ({ pipe: () => {}, destroy: vi.fn() })]
+	])("does not take an object with %s for a Node stream", async (_name, build) => {
+		const source = { ...build(), cancel: vi.fn(async () => {}) };
+		await release(source);
+		expect(source.cancel).toHaveBeenCalledTimes(1);
+		if (source.destroy) expect(source.destroy).not.toHaveBeenCalled();
 	});
 
 	it("does not wait, and drops a failure", async () => {
@@ -602,5 +622,47 @@ describe("a body with cancel() and no async iterator", () => {
 		await release(errored);
 		expect(cancel).not.toHaveBeenCalled();
 		await expect(release({ cancel: () => Promise.reject(new Error("cannot cancel")) })).rejects.toThrow("cannot cancel");
+	});
+});
+
+describe.each([
+	[
+		"never started",
+		() => ({
+			async *[Symbol.asyncIterator]() {
+				yield "";
+			}
+		})
+	],
+	["without return()", () => ({ [Symbol.asyncIterator]: () => ({ next: async () => ({ done: true }) }) })]
+])("a body with cancel() and an async iterator %s", (_name, iterable) => {
+	const both = () => ({ ...iterable(), cancel: vi.fn(async () => {}) });
+
+	it("is cancelled by release()", async () => {
+		const body = both();
+		await release(body);
+		expect(body.cancel).toHaveBeenCalledTimes(1);
+	});
+
+	it("is cancelled when the request fails over", async () => {
+		const body = both();
+		const reply = (status, content, text) => ({
+			ok: status < 300,
+			status,
+			headers: new Headers(),
+			body: content,
+			text: async () => text
+		});
+		const api = await make({
+			upstreams: [
+				{ name: "x", url: "http://x.test", backend: "vllm", api: "chat", models: ["m"] },
+				{ name: "y", url: "http://y.test", backend: "vllm", api: "chat", models: ["m"] }
+			],
+			detect: false,
+			pool: { healthInterval: 0 },
+			transport: async (url) => (url.startsWith("http://x.test") ? reply(500, body, "{}") : reply(200, null, JSON.stringify(SUMMARY)))
+		});
+		await expect(api.send({ model: "m", ...messages })).resolves.toMatchObject({ status: 200 });
+		expect(body.cancel).toHaveBeenCalledTimes(1);
 	});
 });

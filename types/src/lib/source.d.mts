@@ -14,10 +14,10 @@ export function items(source: ReadableStream | AsyncIterable<unknown> | Iterable
  */
 export function text(source: ReadableStream | AsyncIterable<string | Uint8Array> | Iterable<string | Uint8Array> | string | Uint8Array): AsyncGenerator<string, void, undefined>;
 /**
- * Close a source: destroy a Node stream (anything with `pipe` and `destroy`), else return its iterator, which cancels a `ReadableStream`, and
- * with no async iterator call its `cancel()` if it has one. Left alone are a locked stream (its reader cancels it), a source with nothing left to
- * close (an errored, ended or destroyed stream, or one whose iterator cannot be had) and one with neither (a string, an array, a sync
- * generator): sync iterators are not closed here.
+ * Close a source: destroy a Node stream (anything with `pipe`, `destroy` and `on`), else call its `cancel()` if it has one, as a
+ * `ReadableStream` does, else return its iterator. Left alone are a locked stream (its reader cancels it), a source with nothing left to close
+ * (an errored, ended or destroyed stream, or one whose iterator cannot be had) and one with neither (a string, an array, a sync generator): sync
+ * iterators are not closed here.
  * @param {any} source - Source.
  * @returns {Promise<void>} Resolves when the source is closed.
  */
