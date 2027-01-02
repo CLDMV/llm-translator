@@ -14,7 +14,7 @@
  */
 
 /**
- * @fileoverview Normalize the many shapes a streaming body can arrive in.
+ * @fileoverview Normalize the many shapes a streaming body can arrive in, and close what a stream was made over.
  */
 
 /**
@@ -58,4 +58,81 @@ export async function* text(source) {
 	}
 	const rest = decoder.decode();
 	if (rest) yield rest;
+}
+
+/**
+ * Close a source: return its iterator, which cancels a `ReadableStream`. A locked one already has a reader that does that, and a source with no
+ * async iterator (a string, an array) holds nothing open.
+ * @param {any} source - Source.
+ * @returns {Promise<void>} Resolves when the source is closed.
+ */
+export async function release(source) {
+	if (source?.locked !== true) await source?.[Symbol.asyncIterator]?.().return?.();
+}
+
+/**
+ * An iterator over a generator that wraps other sources, which closes them however it ends. A generator closed before its first `next()` never
+ * runs, so neither its `finally` nor anything in it closes what it was made over.
+ *
+ * `return()` and `throw()` wait for the sources to close. A stream that ends on its own does not: its result is handed over at once, and a
+ * failure to close is ignored. An error of the stream is never replaced by one from closing.
+ * @template T
+ * @param {AsyncGenerator<T, void, undefined>} generator - The generator.
+ * @param {any[]} sources - What it reads from.
+ * @param {() => any} [abandoned] - Does the work of the generator's `finally` when it is closed without having started.
+ * @returns {AsyncGenerator<T, void, undefined>} The same items.
+ */
+export function closing(generator, sources, abandoned) {
+	let started = false;
+	const ignore = () => {};
+	/**
+	 * Close the sources.
+	 * @param {boolean} [idle] - The generator never started.
+	 * @returns {Promise<unknown>} Resolves when everything is closed.
+	 */
+	const close = (idle = false) => Promise.all([...sources.map(release), ...(idle && abandoned ? [(async () => abandoned())()] : [])]);
+	const iterator = {
+		[Symbol.asyncIterator]() {
+			return this;
+		},
+		async next() {
+			started = true;
+			let result;
+			try {
+				result = await generator.next();
+			} catch (error) {
+				close().catch(ignore);
+				throw error;
+			}
+			if (result.done) close().catch(ignore);
+			return result;
+		},
+		async return(value) {
+			const idle = !started;
+			started = true;
+			let result;
+			try {
+				result = await generator.return(value);
+			} catch (error) {
+				await close(idle).catch(ignore);
+				throw error;
+			}
+			await close(idle);
+			return result;
+		},
+		async throw(cause) {
+			const idle = !started;
+			started = true;
+			let result;
+			try {
+				result = await generator.throw(cause);
+			} catch (error) {
+				await close(idle).catch(ignore);
+				throw error;
+			}
+			if (result.done) await close(idle).catch(ignore);
+			return result;
+		}
+	};
+	return /** @type {AsyncGenerator<T, void, undefined>} */ (iterator);
 }

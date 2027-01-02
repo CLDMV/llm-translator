@@ -21,6 +21,7 @@ import { resolve } from "../../../../../../../lib/settings.mjs";
 import { finishError } from "../../../../../../../lib/finish.mjs";
 import { itemId, pack, usageOf, endOf, envelope, failureOf } from "../../../../../../../lib/responses.mjs";
 import { messages } from "../../../../../../../lib/sse.mjs";
+import { closing } from "../../../../../../../lib/source.mjs";
 import { mergeDetail, reasoningOf } from "../../../../../../../lib/thinking.mjs";
 import { readAll, toResponses } from "../../../../../../../lib/citations.mjs";
 import { clientItem, clientKind } from "../../../../../../../lib/responses-tools.mjs";
@@ -378,9 +379,13 @@ async function* converted(source, state, settings) {
  * @param {Partial<import("../../../../../../../lib/settings.mjs").Settings>} [settings] - Translator settings.
  * @returns {AsyncGenerator<{ event: string, data: any }, void, undefined>} Responses events.
  */
-export async function* stream(source, state, settings) {
+export function stream(source, state, settings) {
 	const iterator = messages(source)[Symbol.asyncIterator]();
-	try {
+	/**
+	 * The conversion itself.
+	 * @returns {AsyncGenerator<{ event: string, data: any }, void, undefined>} Responses events.
+	 */
+	async function* run() {
 		const first = /** @type {any} */ (await iterator.next());
 		/**
 		 * The messages again, from the one that was read to see what kind of stream this is.
@@ -396,8 +401,7 @@ export async function* stream(source, state, settings) {
 			return;
 		}
 		yield* converted(again(), state, settings);
-	} finally {
-		// The source is closed however this stream ends, so that its usage report settles: `again` holds it by hand and does not.
-		await iterator.return();
 	}
+	// `iterator` is held by hand, so nothing in `run` closes it; `source` is named too for a conversion closed before it read anything.
+	return closing(run(), [iterator, source]);
 }
