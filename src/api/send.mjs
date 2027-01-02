@@ -407,6 +407,15 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 		}
 		recorder.attempt({ status: result.status, headers: http.plain(result.headers), body: text }, failover);
 	};
+	/**
+	 * Give up on a failed attempt that another request was to replace: capture it (which reads the body), then drop its body without waiting.
+	 * @param {string} [failover] - Why the request moved on to the next endpoint, omitted when it goes no further.
+	 * @returns {Promise<void>} Resolves once the record is handed over.
+	 */
+	const abandon = async (failover) => {
+		await keep(failover);
+		drop(result?.body);
+	};
 	try {
 		for (;;) {
 			const endpoint = held;
@@ -455,7 +464,11 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 				try {
 					next = await request(body, { ...ask, endpoint: names[++turn], hold: true });
 				} catch (cause) {
-					if (!(cause instanceof TranslatorError) || cause.code !== "endpoint_not_in_pool") throw cause;
+					if (!(cause instanceof TranslatorError) || cause.code !== "endpoint_not_in_pool") {
+						// The next request cannot be built: this error is the caller's, and the failed attempt is closed first.
+						await abandon();
+						throw cause;
+					}
 				}
 			}
 			if (next === null) {
@@ -466,7 +479,7 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 				}
 				break;
 			}
-			await keep(reason);
+			await abandon(reason);
 			announce({
 				type: "failover",
 				level: "warn",
@@ -476,7 +489,6 @@ async function round({ transport, textOnly, jsonInstruction, request, response, 
 				model: next.body.model,
 				reason
 			});
-			drop(result?.body);
 			release();
 			held = captured.endpoint(next.upstream);
 			upstream = next;
